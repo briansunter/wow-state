@@ -1,0 +1,4 @@
+# Runtime archive artifacts stay out of git; this file keeps the folder present
+# (launchd writes history/archive.log here, so the directory must exist).
+*
+!.gitignore
