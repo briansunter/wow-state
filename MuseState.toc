@@ -2,7 +2,7 @@
 ## Title: Muse State Snapshot
 ## Notes: Exports full character state to SavedVariables so Muse can read it outside the game. No UI. Slash command: /musestate
 ## Author: Muse for Brian
-## Version: 1.0.0
+## Version: 1.0.1
 ## SavedVariables: MuseStateDB
 
 MuseState.lua

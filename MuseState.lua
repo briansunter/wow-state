@@ -481,27 +481,11 @@ local function Collect()
   DB.characters[charKey()] = t
   DB.lastKey = charKey()
   DB.updatedAt = t.collectedAt
+  if DB.debug then DB.debug.lastCollectAt = t.collectedAt end
   return t
 end
 
 local frame = CreateFrame("Frame")
-frame:RegisterEvent("PLAYER_ENTERING_WORLD")
-frame:RegisterEvent("PLAYER_LOGOUT")
-frame:RegisterEvent("PLAYER_XP_UPDATE")
-frame:RegisterEvent("UNIT_LEVEL")
-frame:RegisterEvent("SKILL_LINES_CHANGED")
-frame:RegisterEvent("BAG_UPDATE_DELAYED")
-frame:RegisterEvent("QUEST_LOG_UPDATE")
-frame:RegisterEvent("PLAYER_MONEY")
-frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
-frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-frame:RegisterEvent("TIME_PLAYED_MSG")
-frame:RegisterEvent("TRADE_SKILL_SHOW")
-frame:RegisterEvent("BANKFRAME_OPENED")
-frame:RegisterEvent("BANKFRAME_CLOSED")
-frame:RegisterEvent("LEARNED_SPELL_IN_TAB")
-frame:RegisterEvent("CHARACTER_POINTS_CHANGED")
-
 frame:SetScript("OnEvent", function(_, event, arg1, arg2)
   if event == "TIME_PLAYED_MSG" then
     DB.playtime = { totalSec = arg1, levelSec = arg2, capturedAt = time() }
@@ -520,6 +504,27 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
   end
   pcall(Collect)
 end)
+
+-- Register events one by one under pcall: on this custom client an unknown
+-- event name can throw, and a throw here previously aborted the whole file
+-- before SetScript was installed (v1.0.0 bug: empty snapshots). Diagnostics
+-- are persisted so the next SavedVariables read names the rejected events.
+local MUSESTATE_EVENTS = {
+  "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "PLAYER_XP_UPDATE", "UNIT_LEVEL",
+  "SKILL_LINES_CHANGED", "BAG_UPDATE_DELAYED", "QUEST_LOG_UPDATE", "PLAYER_MONEY",
+  "PLAYER_EQUIPMENT_CHANGED", "ZONE_CHANGED_NEW_AREA", "TIME_PLAYED_MSG",
+  "TRADE_SKILL_SHOW", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
+  "LEARNED_SPELL_IN_TAB", "CHARACTER_POINTS_CHANGED",
+}
+local regOK, regFailed = 0, {}
+for _, ev in ipairs(MUSESTATE_EVENTS) do
+  if pcall(frame.RegisterEvent, frame, ev) then
+    regOK = regOK + 1
+  else
+    regFailed[#regFailed + 1] = ev
+  end
+end
+DB.debug = { registered = regOK, failed = regFailed, handlerInstalled = true }
 
 SLASH_MUSESTATE1 = "/musestate"
 SlashCmdList["MUSESTATE"] = function()
