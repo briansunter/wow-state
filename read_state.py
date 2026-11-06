@@ -534,7 +534,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         doc = read_sv(args.path)
         if args.summary:
-            db = doc.get("MuseStateDB") or doc.get("MuseState2DB")
+            db = doc.get("MuseStateDB") or doc.get("MuseState2DB") or doc.get("MuseState3DB")
             if not isinstance(db, dict):
                 print(f"No MuseStateDB table found in {args.path}; nothing to summarize.")
                 return 1

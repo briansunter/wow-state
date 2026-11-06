@@ -26,7 +26,7 @@ from pathlib import Path
 
 DEFAULT_SOURCE = (
     "/Volumes/Storage/Games/World of Warcraft/_forever_/WTF/Account/"
-    "315367748#1/SavedVariables/MuseState.lua"
+    "315367748#1/SavedVariables/MuseState3.lua"
 )
 _HERE = Path(__file__).resolve().parent
 DEFAULT_DEST = str(_HERE / "history")
