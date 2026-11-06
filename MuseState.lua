@@ -16,6 +16,14 @@ local function safe(fn, ...)
   return nil
 end
 
+-- like safe(), but only numbers pass (this client returns secret values
+-- for some unit stats at some times; storing one breaks serialization)
+local function num(fn, ...)
+  local v = safe(fn, ...)
+  if type(v) == "number" then return v end
+  return nil
+end
+
 local function itemIdFromLink(link)
   if not link then return nil end
   local id = string.match(link, "item:(%d+)")
@@ -79,10 +87,10 @@ end
 
 local function collectStats(t)
   local s = {}
-  s.health, s.healthMax = UnitHealth("player"), UnitHealthMax("player")
+  s.health, s.healthMax = num(UnitHealth, "player"), num(UnitHealthMax, "player")
   local ptype = safe(UnitPowerType, "player")
   s.powerType = ptype
-  s.power, s.powerMax = UnitPower("player"), UnitPowerMax("player")
+  s.power, s.powerMax = num(UnitPower, "player"), num(UnitPowerMax, "player")
   s.attributes = {}
   for i = 1, 5 do
     local base, eff = safe(UnitStat, "player", i)
@@ -174,6 +182,21 @@ local function collectSpellbook(t)
             spells[#spells + 1] = { name = info.name, tab = lineInfo.name, id = info.spellID, type = info.itemType }
           end
         end
+      end
+    end
+  end
+  if #spells == 0 and C_SpellBook and type(C_SpellBook.GetNumSpellBookItems) == "function"
+    and type(C_SpellBook.GetSpellBookItemInfo) == "function" then
+    local bank = 0
+    if type(Enum) == "table" and type(Enum.SpellBookSpellBank) == "table"
+      and type(Enum.SpellBookSpellBank.Player) == "number" then
+      bank = Enum.SpellBookSpellBank.Player
+    end
+    local n = safe(C_SpellBook.GetNumSpellBookItems, bank) or 0
+    for i = 1, n do
+      local info = safe(C_SpellBook.GetSpellBookItemInfo, i, bank)
+      if type(info) == "table" and info.name then
+        spells[#spells + 1] = { name = info.name, subName = info.subName, id = info.actionID or info.spellID, type = info.itemType }
       end
     end
   end
@@ -455,6 +478,13 @@ local function collectProbe(t)
     C_Map = C_Map ~= nil,
     C_TradeSkillUI = C_TradeSkillUI ~= nil,
     C_SpellBook = C_SpellBook ~= nil,
+    ["C_SpellBook.GetNumSpellBookItems"] = C_SpellBook ~= nil and type(C_SpellBook.GetNumSpellBookItems) == "function",
+    GetTalentInfo = type(GetTalentInfo) == "function",
+    GetProfessionInfo = type(GetProfessionInfo) == "function",
+    C_Talents = C_Talents ~= nil,
+    C_ClassTalents = C_ClassTalents ~= nil,
+    C_Timer = C_Timer ~= nil,
+    GetSpecialization = type(GetSpecialization) == "function",
     C_CurrencyInfo = C_CurrencyInfo ~= nil,
     C_MountJournal = C_MountJournal ~= nil,
     GetNumSkillLines = type(GetNumSkillLines) == "function",
@@ -495,6 +525,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     if type(RequestTimePlayed) == "function" then pcall(RequestTimePlayed) end
     if not DB.session then DB.session = {} end
     DB.session.loginAt = time()
+    if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+      pcall(C_Timer.After, 4, function() Collect("timer-refresh") end)
+    end
   elseif event == "TRADE_SKILL_SHOW" then
     pcall(captureRecipes)
   elseif event == "BANKFRAME_OPENED" then
