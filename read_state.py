@@ -20,7 +20,7 @@ from typing import Any
 
 DEFAULT_SV_PATH = (
     "/Volumes/Storage/Games/World of Warcraft/_forever_/WTF/Account/"
-    "315367748#1/SavedVariables/MuseState.lua"
+    "315367748#1/SavedVariables/MuseState3.lua"
 )
 
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
