@@ -20,7 +20,7 @@ from typing import Any
 
 DEFAULT_SV_PATH = (
     "/Volumes/Storage/Games/World of Warcraft/_forever_/WTF/Account/"
-    "315367748#1/SavedVariables/MuseState3.lua"
+    "315367748#1/SavedVariables/MuseState4.lua"
 )
 
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -505,6 +505,31 @@ def print_summary(db: dict, path: str) -> int:
     buffs = _buff_names(snap.get("buffs"))
     lines.append(f"Buffs       : {len(buffs)} -> " + (", ".join(buffs) if buffs else "none"))
 
+    spells = [x for x in _entries(snap.get("spellbook")) if isinstance(x, dict)]
+    lines.append(f"Spellbook   : {len(spells)} spells")
+    for sp in spells:
+        sub = f" ({sp['subName']})" if sp.get("subName") else ""
+        lines.append(f"  - {sp.get('name', '?')}{sub} [id {sp.get('id', '?')}]")
+
+    curs = [x for x in _entries(snap.get("currencies")) if isinstance(x, dict)]
+    lines.append(f"Currencies  : {len(curs)}")
+    for c in curs:
+        lines.append(f"  - {c.get('name', '?')} x{c.get('quantity', '?')}")
+
+    reps = [x for x in _entries(snap.get("reputations")) if isinstance(x, dict)]
+    lines.append(f"Reputations : {len(reps)}")
+    for r in reps:
+        lines.append(f"  - {r.get('name', '?')} standing {r.get('standing', '?')} ({r.get('value', '?')})")
+
+    diag = snap.get("diag")
+    if isinstance(diag, dict):
+        bad = [k for k, v in diag.items() if isinstance(v, dict) and v.get("_ok") is False]
+        lines.append(f"Diagnostics : {len(diag)} sections, {len(bad)} errored"
+                     + (f" ({', '.join(sorted(bad))})" if bad else ""))
+        kept = _entries(snap.get("keptFromPrevious"))
+        if kept:
+            lines.append(f"  kept from previous collect: {', '.join(map(str, kept))}")
+
     print("\n".join(lines))
     return 0
 
@@ -534,13 +559,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         doc = read_sv(args.path)
         if args.summary:
-            db = doc.get("MuseStateDB") or doc.get("MuseState2DB") or doc.get("MuseState3DB")
+            db = doc.get("MuseState4DB") or doc.get("MuseState3DB") or doc.get("MuseState2DB") or doc.get("MuseStateDB")
             if not isinstance(db, dict):
                 print(f"No MuseStateDB table found in {args.path}; nothing to summarize.")
                 return 1
             return print_summary(db, args.path)
 
-        if "MuseStateDB" not in doc:
+        if not any(k in doc for k in ("MuseState4DB", "MuseState3DB", "MuseState2DB", "MuseStateDB")):
             print(
                 f"Warning: no MuseStateDB table in {args.path}; "
                 "showing all parsed globals.",
