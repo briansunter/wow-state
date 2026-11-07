@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Keep MuseState SavedVariables snapshot history outside the game.
 
-World of Warcraft rewrites SavedVariables/MuseState.lua on every flush
+World of Warcraft rewrites SavedVariables/MuseState3.lua on every flush
 (logout / reload), so the previous snapshot is lost. This script copies each
 *changed* version into a history folder before the next flush overwrites it,
 and writes a parsed JSON sidecar next to it using read_state.py.
