@@ -6,16 +6,16 @@
 	<string>dev.briansunter.musestate-history</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/usr/bin/python3</string>
-		<string>/Volumes/Storage/code/musestate-addon/archive_history.py</string>
+		<string>/bin/sh</string>
+		<string>/Users/bsunter/Library/Application Support/MuseState/run_archive.sh</string>
 	</array>
 	<key>StartInterval</key>
 	<integer>300</integer>
 	<key>RunAtLoad</key>
 	<true/>
 	<key>StandardOutPath</key>
-	<string>/Volumes/Storage/code/musestate-addon/history/archive.log</string>
+	<string>/Users/bsunter/Library/Logs/musestate-history.log</string>
 	<key>StandardErrorPath</key>
-	<string>/Volumes/Storage/code/musestate-addon/history/archive.log</string>
+	<string>/Users/bsunter/Library/Logs/musestate-history.log</string>
 </dict>
 </plist>
