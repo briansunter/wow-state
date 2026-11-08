@@ -3,8 +3,9 @@
 Status: **root cause established at the client-load layer; the exact in-world
 load-gate reason is not provable from the logs of the failed session** (the
 client's addon-load debugger was off then). Everything below is grounded in
-files on the game volume, not in recollection. In-game behaviour of MuseState5
-itself is still unverified — no client session has run with it yet.
+files on the game volume, not in recollection. MuseState5 is installed on both
+clients (hashes in §10) but **no client session has run with it yet**, so its
+in-game behaviour is unverified.
 
 ## 1. Summary
 
@@ -12,8 +13,8 @@ MuseState4 v2.0.0 did not fail to *collect* on Nov 7 23:38 – 01:43. Its Lua fi
 was **never executed** by the client in that session. The client loaded the
 addon's TOC and its SavedVariables (and re-saved them unchanged at exit), then
 skipped every line of `MuseState4.lua`. MuseState3 and MuseProbe were skipped the
-same way in the same session, while Questie, Auctionator, EnhanceQoL, WhatsTraining
-and Baganator kept writing new data.
+same way in the same session, while Questie, Auctionator and EnhanceQoL wrote new
+data and every other addon kept loading normally.
 
 That makes the failure a *client addon-loading* problem, not a bug in the collect
 code path: no MuseState event handler, timer or collect ran at all.
@@ -195,11 +196,14 @@ client cannot load them for a missing addon.
 
 ## 7. Client diagnostic switch
 
-`WTF/Config.wtf` now contains:
+`WTF/Config.wtf` on the Mac mini now contains:
 
 ```
 SET addonLoadDebugging "1"
 ```
+
+(the Deck copy was not edited; it can be enabled there in-game with
+`/console addonLoadDebugging 1`).
 
 With it, the client writes `Logs/AddOnLoad.log` on every launch, containing
 `Loading AddOn (Mode: …, Chain: …)`, `Interface/AddOns/<addon>/<file>` and
@@ -236,7 +240,73 @@ Added / changed:
 * `debug` is merged across sessions (never replaced), with the fields listed in
   §6.
 
-## 9. What the first live snapshot still has to prove
+## 9. Offline verification performed
+
+* `luajit -bl MuseState5/MuseState5.lua` and `lua -e loadfile(...)` parse clean
+  (Lua 5.1 and 5.4 syntax).
+* `harness5.lua` stubs the WoW API (including a secret attack-power component,
+  collapsed skill headers, a torn-down teardown and a legacy client with every
+  modern namespace missing) and asserts, under both LuaJIT and Lua 5.4:
+  load stamp, event registration, login-before-collect, weapon skills via
+  `C_SkillInfo`, `equippedBags` length 5 via `C_Container`, attack-power guard,
+  completed quests via `C_QuestLog.GetAllCompletedQuestIDs`, recipe capture
+  without `GetTradeSkillLine`, keep-last-good on a degraded collect
+  (`dataAt` unchanged), a genuinely empty quest log *not* being pinned, a
+  failed collect being recorded without wedging the next one, the watchdog
+  firing after a 600 s gap, the slash command, and a legacy client where no
+  section throws. All checks pass.
+* `python3 read_state.py --summary fixture5.lua` renders the generated healthy
+  snapshot; the generated degraded snapshot renders
+  `Quality : DEGRADED (2/6 live signals); kept 13 sections: …` and
+  `Data at : … (last good data)`.
+* The installed archiver, run from Terminal, now looks for `MuseState5.lua`
+  (`no snapshot yet or unreadable: …/MuseState5.lua`), and a forced launchd run
+  (02:36:41, exit 0) logs the same path.
+
+Not verified offline: anything that depends on the live client — see §11.
+
+## 10. Installation record
+
+Repo sources (never installed): `MuseState5/MuseState5.{lua,toc}`,
+`harness5.lua`, `fixture5.lua`.
+
+| File | sha256 |
+|---|---|
+| `MuseState5.lua` | `a103414161c63a677adf3628b667477571dec1afddcb33c7981975a0ef73a49f` |
+| `MuseState5.toc` | `977ba8dff5136c0506b89f658df0c232cb0d0bb4681e9eb8e07d43bab4af2b34` |
+
+**Mac mini** (`/Volumes/Storage/Games/World of Warcraft/_forever_/Interface/AddOns`):
+
+* installed `MuseState5/MuseState5.lua` and `.toc`; both hashes match the table
+  above (`sh install_mac_mini.sh` re-verifies and is idempotent);
+* removed `MuseState3/`, `MuseState4/`, `MuseProbe/` (backup of the folders:
+  `~/Library/Application Support/MuseState/removed-addons-20261108/`);
+* `MuseState5` is the only `Muse*` addon left in `Interface/AddOns`.
+
+**Steam Deck** (`deck@steamdeck.taild80340.ts.net`,
+`~/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns`):
+
+* installed `MuseState5/MuseState5.lua` and `.toc`; both hashes match the table
+  above (verified with `sha256sum` on the Deck);
+* removed `MuseState3/`, `MuseState4/`, `MuseProbe/`;
+* `MuseState5` is the only `Muse*` addon left there.
+
+SavedVariables of the removed addons are intentionally left in `WTF/…/SavedVariables/`
+as evidence; the client cannot load them without a matching addon folder.
+
+**History archiver** (`run_archive.sh`, `archive_history.py`, `read_state.py`):
+repo copies and the installed copies under
+`~/Library/Application Support/MuseState/` now default to `MuseState5.lua` and
+accept `MuseState5DB`; all three repo/installed pairs were hash-compared.
+The launchd job runs (`dev.briansunter.musestate-history`, exit 0) and asks for
+the MuseState5 path, but its `cp` from `/Volumes/Storage` is still denied by
+macOS TCC (`Operation not permitted` every 5 minutes in
+`~/Library/Logs/musestate-history.log`). **This is not fixed**: grant Full Disk
+Access to `/bin/sh` (System Settings → Privacy & Security → Full Disk Access) or
+run `python3 ~/Library/Application Support/MuseState/archive_history.py` from
+Terminal. Until then no new snapshot is archived automatically.
+
+## 11. What the first live snapshot still has to prove
 
 1. That the client **executes `MuseState5.lua` at all** — visible as
    `debug.loads` incrementing and `debug.lastLoadAtText` matching the session
@@ -254,3 +324,17 @@ Added / changed:
 6. That a **second, later session still executes the file** (`debug.loads`
    increments again). This is the one that proves the one-session load pattern is
    gone for a fresh addon name; it cannot be proven by any single session.
+7. That the load gate named in §4 was not a blanket refusal of new addon
+   folders. If MuseState5 also goes silent, `Logs/AddOnLoad.log` (now enabled)
+   will contain the `Error(MuseState5): <REASON>` line for the in-world pass,
+   and `debug.loads` will stop incrementing while the SV file is still
+   re-saved — the same fingerprint documented in §2. In that case the addon
+   cannot fix it from inside the sandbox and the reason string is the next
+   thing to act on.
+
+Quick check after the session (all read-only):
+
+```sh
+python3 read_state.py --summary   "/Volumes/Storage/Games/World of Warcraft/_forever_/WTF/Account/315367748#1/SavedVariables/MuseState5.lua"
+grep -n "MuseState5" "/Volumes/Storage/Games/World of Warcraft/_forever_/Logs/AddOnLoad.log"
+```
