@@ -470,3 +470,10 @@ and wrote its JSON sidecar (`last exit code = 0`).
 
 `read_state.py` truncates the text at the `-- MUSE_BOOTSTRAP_V1` marker before
 parsing, so the JSON reader/archiver still see only the data part.
+
+Operational rule: the carrier must be in the SV file **before each world entry**,
+and the client re-reads the SV when you enter the world from character select
+(verified: a second world stint after a logout collected nothing because the
+logout save had removed the carrier). Quit the client between play sessions —
+then the agent re-arms it for the next launch. To re-arm while the client sits
+at character select, run `MUSESTATE_FORCE=1 sh ~/Library/Application\ Support/MuseState/sv_bootstrap.sh`.

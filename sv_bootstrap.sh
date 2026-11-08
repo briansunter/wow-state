@@ -11,7 +11,7 @@ BOOT="$HOME/Library/Application Support/MuseState/bootstrap.lua"
 LOG="$HOME/Library/Logs/musestate-bootstrap.log"
 [ -f "$BOOT" ] || exit 0
 [ -f "$SV" ] || exit 0
-if pgrep -f "/World of Warcraft.app/Contents/MacOS/World of Warcraft" >/dev/null 2>&1; then exit 0; fi
+if [ "${MUSESTATE_FORCE:-0}" != "1" ] && pgrep -f "/World of Warcraft.app/Contents/MacOS/World of Warcraft" >/dev/null 2>&1; then exit 0; fi
 grep -q "MUSE_BOOTSTRAP_V1" "$SV" 2>/dev/null && exit 0
 cp -p "$SV" "$HOME/Library/Application Support/MuseState/MuseState6.lua.data" 2>/dev/null || exit 0
 printf '\n\n' >> "$SV" 2>/dev/null || exit 0
