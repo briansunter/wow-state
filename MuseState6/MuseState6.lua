@@ -1,4 +1,10 @@
--- MuseState5 v5.0.0: full character state snapshot into SavedVariables (MuseState5DB).
+-- MuseState6 v6.0.0: full character state snapshot into SavedVariables (MuseState6DB).
+--
+-- v6 exists because the Forever client pins addon files after their first load
+-- (the operator rule), so the fix for the one defect found in State5's first live
+-- session ships under a fresh addon name. That defect: secret values can be
+-- *numbers* (UnitHealth/UnitPower returned them at login), v5 stored them, and
+-- every later collect threw comparing them in the keep-last-good merge.
 --
 -- Design goals for this version (see STATE5-MIGRATION.md):
 --   * self-healing collects: a failed/skipped/erroring collect can never wedge later
@@ -14,13 +20,13 @@
 -- own pcall, so a missing API or a restricted (secret) value cannot abort the file
 -- or the surrounding sections.
 
-local ADDON_NAME = "MuseState5"
-local ADDON_VERSION = "5.0.0"
+local ADDON_NAME = "MuseState6"
+local ADDON_VERSION = "6.0.0"
 
-MuseState5DB = MuseState5DB or {}
-local DB = MuseState5DB
+MuseState6DB = MuseState6DB or {}
+local DB = MuseState6DB
 
-DB.version = 5
+DB.version = 6
 DB.addonVersion = ADDON_VERSION
 DB.characters = DB.characters or {}
 DB.debug = DB.debug or {}
@@ -70,14 +76,6 @@ local function safe(fn, ...)
   return nil
 end
 
--- Numbers only (this client returns secret values for some unit stats; storing
--- one breaks serialization and arithmetic on one throws).
-local function num(fn, ...)
-  local v = safe(fn, ...)
-  if type(v) == "number" then return v end
-  return nil
-end
-
 local function isSecret(v)
   if type(issecretvalue) == "function" then
     local ok, r = pcall(issecretvalue, v)
@@ -86,9 +84,22 @@ local function isSecret(v)
   return false
 end
 
+-- Numbers only. On this client a "secret" value can be a *number*: storing it
+-- breaks serialization, and comparing/adding it throws (seen live on
+-- 2026-11-08: UnitHealth/UnitPower returned secret numbers and every later
+-- collect died comparing them in the keep-last-good merge).
+local function plainNumber(v)
+  if type(v) ~= "number" then return nil end
+  if isSecret(v) then return nil end
+  return v
+end
+
+local function num(fn, ...)
+  return plainNumber(safe(fn, ...))
+end
+
 local function numOr(v)
-  if type(v) == "number" and not isSecret(v) then return v end
-  return nil
+  return plainNumber(v)
 end
 
 local function readable(v)
@@ -141,9 +152,7 @@ end
 
 -- probe() + first-return numeric filter (the value may be a secret value).
 local function pnum(key, fn, ...)
-  local v = probe(key, fn, ...)
-  if type(v) == "number" then return v end
-  return nil
+  return plainNumber(probe(key, fn, ...))
 end
 
 local function itemIdFromLink(link)
@@ -578,6 +587,7 @@ local function collectTalents(t)
       local n = num(GetNumTalents, tab) or 0
       for i = 1, n do
         local name, _, _, _, rank, maxRank = safe(GetTalentInfo, tab, i)
+        rank, maxRank = plainNumber(rank), plainNumber(maxRank)
         if name and rank and rank > 0 then
           entry.talents[#entry.talents + 1] = { name = name, rank = rank, maxRank = maxRank }
         end
@@ -736,12 +746,14 @@ local function collectQuests(t)
     local out, total, cap = {}, 0, 4000
     for _, id in ipairs(done) do
       total = total + 1
-      if #out < cap then out[#out + 1] = numOr(id) or id end
+      local qid = numOr(id)
+      if qid and #out < cap then out[#out + 1] = qid end
     end
     if total == 0 then
       for id in pairs(done) do
         total = total + 1
-        if #out < cap then out[#out + 1] = numOr(id) or id end
+        local qid = numOr(id)
+        if qid and #out < cap then out[#out + 1] = qid end
       end
     end
     table.sort(out, function(a, b)
@@ -1136,9 +1148,9 @@ local function mergeKeepLastGood(t, prev, degraded)
   local c, pc = t.character, prev.character
   if type(c) == "table" and type(pc) == "table" then
     for _, f in ipairs(NUMBER_SCALARS) do
-      local nv, pv = c[f], pc[f]
-      local missing = (type(nv) ~= "number") or (degraded and nv == 0)
-      if type(pv) == "number" and pv > 0 and missing then
+      local nv, pv = plainNumber(c[f]), plainNumber(pc[f])
+      local missing = (nv == nil) or (degraded and nv == 0)
+      if pv and pv > 0 and missing then
         c[f] = pv
         keptFields[#keptFields + 1] = "character." .. f
       end
@@ -1156,17 +1168,20 @@ local function mergeKeepLastGood(t, prev, degraded)
   if type(s) == "table" and type(ps) == "table" then
     for k, pv in pairs(ps) do
       local nv = s[k]
-      local missing = (type(nv) ~= "number") or (degraded and nv == 0)
+      local pvNum = plainNumber(pv)
+      local nvNum = plainNumber(nv)
+      local missing = (nvNum == nil) or (degraded and nvNum == 0)
       local tableMissing = (type(nv) ~= "table") or next(nv) == nil
-      if type(pv) == "number" and pv > 0 and missing then
-        s[k] = pv
+      if pvNum and pvNum > 0 and missing then
+        s[k] = pvNum
         keptScalars[#keptScalars + 1] = "stats." .. tostring(k)
       elseif type(pv) == "table" and next(pv) ~= nil and (tableMissing and (degraded or nv == nil)) then
         s[k] = pv
         keptScalars[#keptScalars + 1] = "stats." .. tostring(k)
       end
     end
-    if type(ps.healthMax) == "number" and ps.healthMax > 0 and (type(s.healthMax) ~= "number" or s.healthMax == 0) then
+    local psMax, sMax = plainNumber(ps.healthMax), plainNumber(s.healthMax)
+    if psMax and psMax > 0 and (sMax == nil or sMax == 0) then
       kept[#kept + 1] = "stats"
     end
   end
@@ -1175,8 +1190,11 @@ local function mergeKeepLastGood(t, prev, degraded)
   local l, pl = t.location, prev.location
   if type(l) == "table" and type(pl) == "table" then
     for _, f in ipairs({ "zone", "subZone", "realZone", "minimapZone", "mapName", "mapID", "x", "y" }) do
-      if l[f] == nil and pl[f] ~= nil then
-        l[f] = pl[f]
+      local pv = readable(pl[f])
+      local nv = l[f]
+      local missing = (nv == nil) or (nv == "")
+      if missing and pv ~= nil and pv ~= "" then
+        l[f] = pv
         keptFields[#keptFields + 1] = "location." .. f
       end
     end
@@ -1246,7 +1264,7 @@ local function CollectImpl(reason, opts)
     t.keptScalars = keptScalars
     t.keptFields = keptFields
     if #kept > 0 or #keptFields > 0 then
-      local prevDataAt = tonumber(prev and (prev.dataAt or prev.collectedAt))
+      local prevDataAt = plainNumber(prev and (prev.dataAt or prev.collectedAt))
       t.dataAt = prevDataAt or t.collectedAt
     else
       t.dataAt = t.collectedAt
@@ -1342,7 +1360,11 @@ local function newSessionIfNeeded(reason)
   if DB.debug.sessionActive then return end
   DB.debug.sessionActive = true
   DB.debug.loginCount = (tonumber(DB.debug.loginCount) or 0) + 1
-  DB.debug.sessionCollects = 0
+  -- A collect can fire before PLAYER_LOGIN (SKILL_LINES_CHANGED does on this
+  -- client). Keep it in the session count instead of zeroing it here.
+  local lastCollect = tonumber(DB.debug.lastCollectAt) or 0
+  local loadedAt = tonumber(DB.debug.lastLoadAt) or 0
+  if lastCollect < loadedAt then DB.debug.sessionCollects = 0 end
   DB.debug.lastLoginAt = time()
   DB.debug.lastLoginAtText = date("%Y-%m-%d %H:%M:%S", DB.debug.lastLoginAt)
   DB.debug.loginReason = reason
@@ -1395,8 +1417,9 @@ local function onLogout()
     -- A session that never produced a collect (instant logout, or every collect
     -- failed) gets one last guarded attempt. Keep-last-good protects it: a
     -- torn-down read cannot replace populated sections.
-    pcall(Collect, "logout-first-collect", { keep = true })
-    DB.debug.logoutCollected = true
+    local okLogout = pcall(Collect, "logout-first-collect", { keep = true })
+    DB.debug.logoutCollected = okLogout and true or false
+    DB.debug.logoutCollectError = okLogout and nil or DB.debug.lastError
   else
     -- Normal case: do NOT re-collect during teardown. This is what zeroed the
     -- first MuseState3 snapshot.
@@ -1479,7 +1502,7 @@ watchdog:SetScript("OnUpdate", function(_, elapsed)
   end
 end)
 
-local MUSESTATE5_EVENTS = {
+local MUSESTATE6_EVENTS = {
   "ADDON_LOADED",
   "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "PLAYER_XP_UPDATE", "UNIT_LEVEL",
   "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "BAG_UPDATE_DELAYED", "QUEST_LOG_UPDATE", "PLAYER_MONEY",
@@ -1488,7 +1511,7 @@ local MUSESTATE5_EVENTS = {
   "CHARACTER_POINTS_CHANGED",
 }
 local regOK, regFailed = 0, {}
-for _, ev in ipairs(MUSESTATE5_EVENTS) do
+for _, ev in ipairs(MUSESTATE6_EVENTS) do
   if pcall(frame.RegisterEvent, frame, ev) then
     regOK = regOK + 1
   else
@@ -1496,16 +1519,16 @@ for _, ev in ipairs(MUSESTATE5_EVENTS) do
   end
 end
 DB.debug.registered = regOK
-DB.debug.registeredTotal = #MUSESTATE5_EVENTS
+DB.debug.registeredTotal = #MUSESTATE6_EVENTS
 DB.debug.failed = regFailed
 DB.debug.registrationAt = time()
 DB.debug.registrationAtText = date("%Y-%m-%d %H:%M:%S", DB.debug.registrationAt)
 
-SLASH_MUSESTATE51 = "/musestate5"
-SlashCmdList["MUSESTATE5"] = function()
+SLASH_MUSESTATE61 = "/musestate6"
+SlashCmdList["MUSESTATE6"] = function()
   local t = Collect("slash", { keep = true })
   if not t then
-    print("|cff66ccffMuseState5|r collect did not run (re-entrant or throttled); see /musestate5 again in a moment.")
+    print("|cff66ccffMuseState6|r collect did not run (re-entrant or throttled); see /musestate6 again in a moment.")
     return
   end
   local inv = t.inventory and #t.inventory or 0
@@ -1514,7 +1537,7 @@ SlashCmdList["MUSESTATE5"] = function()
   local bags = t.equippedBagCount or 0
   local done = t.questsCompletedCount or 0
   print(string.format(
-    "|cff66ccffMuseState5|r snapshot refreshed: level %s, %d items, %d quests, %d skills, %d bags, %d completed quests%s. (File writes on logout / reload.)",
+    "|cff66ccffMuseState6|r snapshot refreshed: level %s, %d items, %d quests, %d skills, %d bags, %d completed quests%s. (File writes on logout / reload.)",
     tostring(t.character and t.character.level), inv, q, sk, bags, done,
     t.degraded and " [DEGRADED - kept last good]" or ""
   ))

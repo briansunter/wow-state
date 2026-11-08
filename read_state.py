@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read a World of Warcraft SavedVariables file containing MuseStateDB.
 
-Accepts MuseState5DB (current), MuseState4DB, MuseState3DB, MuseState2DB and the
+Accepts MuseState6DB (current), MuseState5DB, MuseState4DB, MuseState3DB, MuseState2DB and the
 original MuseStateDB. Standard library only. WoW writes SavedVariables as Lua
 table constructors; this module parses that subset of Lua 5.1 and either emits
 JSON (default) or, with --summary, prints a compact human digest of the latest
@@ -22,11 +22,12 @@ from typing import Any
 
 DEFAULT_SV_PATH = (
     "/Volumes/Storage/Games/World of Warcraft/_forever_/WTF/Account/"
-    "315367748#1/SavedVariables/MuseState5.lua"
+    "315367748#1/SavedVariables/MuseState6.lua"
 )
 
 # Newest first. Every MuseState generation is still readable.
 DB_GLOBAL_NAMES = (
+    "MuseState6DB",
     "MuseState5DB",
     "MuseState4DB",
     "MuseState3DB",

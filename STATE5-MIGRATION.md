@@ -1,11 +1,12 @@
-# MuseState5: root cause of the silent no-collect, and the v5 design
+# MuseState5/6: root cause of the silent no-collect, first live result, and the v6 design
 
-Status: **root cause established at the client-load layer; the exact in-world
-load-gate reason is not provable from the logs of the failed session** (the
-client's addon-load debugger was off then). Everything below is grounded in
-files on the game volume, not in recollection. MuseState5 is installed on both
-clients (hashes in §10) but **no client session has run with it yet**, so its
-in-game behaviour is unverified.
+Status: root cause established at the client-load layer; MuseState5 then ran in
+its first live session (2026-11-08 11:56 HST) and captured a full snapshot,
+proving the design. That session exposed one defect (secret values are *numbers*
+on this client, and v5 stored them, so every collect after the first failed).
+Because the client pins addon files after first load, the fix ships as
+**MuseState6** under a fresh folder/SV name; v5 is removed from both installs.
+MuseState6 has not run in-game yet (hashes in §10).
 
 ## 1. Summary
 
@@ -136,11 +137,65 @@ executed `MuseState4.lua`; the same happened to MuseState3 and MuseProbe, while
 five other addons ran. There was no Lua error. The addon code therefore cannot
 be the cause: no MuseState code ran.
 
+## 3A. First live session: 2026-11-08 11:56 HST
+
+MuseState5's SavedVariables file exists and proves the file executed:
+
+```
+WTF/Account/315367748#1/SavedVariables/MuseState5.lua   27044 B  2026-11-08 11:57
+debug.loads = 1        debug.lastLoadAtText = 2026-11-08 11:56:49
+session.loginAt = 2026-11-08 11:56:52   logout ~11:57:03 (14 s test login)
+```
+
+The first collect (reason `SKILL_LINES_CHANGED`, 6/6 live signals) succeeded with
+16/16 sections and produced everything the v4 gap list asked for:
+
+* 17 skills, including the C_SkillInfo weapon/armor lines the professions API
+  never returned: `Wands 45/65`, `Defense 63/65`, `Staves 10/65`, `Daggers 1/65`,
+  `Unarmed 3/65`, `Cloth 1/1`, plus Tailoring/Enchanting/First Aid/Fishing/
+  Cooking and the language lines;
+* 5 equipped bags via `C_Container.ContainerIDToInventoryID` (`invSlot` 31–35 on
+  this client; links and itemIDs present) — v4 returned `{}`;
+* 31 inventory stacks / 104 items, 11 equipment slots, 21 spells, 9 reputations;
+* `questsCompletedCount = 131` from `C_QuestLog.GetAllCompletedQuestIDs`;
+* no section errored (`diagSummary.failedSections = {}`).
+
+The attempt ledger then exposed the defect: attempts 2–5 (PLAYER_LOGIN,
+PLAYER_ENTERING_WORLD, timer-5, logout-first-collect) all failed with
+
+```
+Interface/AddOns/MuseState5/MuseState5.lua:1161: attempt to compare local 'pv'
+(a secret number value, while execution tainted by 'MuseState5')
+```
+
+`UnitHealth`/`UnitPower` had returned **secret numbers**; `num()` only checked
+`type(v) == "number"`, so `stats.health` / `stats.power` were stored as secrets
+(the saved file shows `["health"] = nil --[[ secret value ]]`). The next collect
+compared them in the keep-last-good merge and threw. Net effect: only the very
+first, early-login collect ever succeeded, so the snapshot has no zone text, 0
+buffs and 0 quests, and 4 of 5 attempts were failures.
+
+Fixes in v6 (all regression-tested in `harness6.lua`):
+
+1. one `plainNumber()` helper (rejects `issecretvalue`) used by `num`, `pnum`,
+   `numOr` and every merge comparison — a secret is never stored, compared,
+   added or passed to `tonumber`/`date`;
+2. the merge treats secrets in a *previous* snapshot as missing instead of
+   throwing (so a DB written by v5 cannot brick v6);
+3. `questsCompleted` only accepts plain-number quest IDs; talent ranks are
+   filtered the same way;
+4. a collect that fires before `PLAYER_LOGIN` (SKILL_LINES_CHANGED does) is no
+   longer zeroed out of `sessionCollects` by the late login, so the normal
+   logout path is taken;
+5. `logoutCollected` / `logoutCollectError` reflect the real result;
+6. the location merge treats `""` like `nil` (v5 kept empty zone text because
+   `GetZoneText()` returns `""`, not nil, at login).
+
 ## 4. What remains unproven
 
 The exact per-addon load-gate reason during that in-world load. The client only
 records it when `addonLoadDebugging` is 1, and it was 0 then. Candidates that fit
-the evidence, and that the State5 design must survive:
+the evidence, and that the v5/v6 design must survive:
 
 1. **A client-side addon catalog / file-pin cache.** A newly installed addon is
    admitted once, then its files are not executed in later sessions while its
@@ -169,21 +224,24 @@ Ruled out by evidence:
 * *Lua syntax/runtime error* — no error in the console history (§2.4).
 
 The next live session will name the reason: `SET addonLoadDebugging "1"` is now
-in `WTF/Config.wtf`, and State5 stamps its own load in the DB. See §9.
+in `WTF/Config.wtf`, and the addon stamps its own load in the DB. See §9.
 
-## 5. Why MuseState5 is a fresh addon, not an edit
+## 5. Why each fix ships as a fresh addon (State5, now State6)
 
-Given candidate 1 (a catalog/pin keyed by addon identity), editing MuseState4 in
-place cannot work, and the operator rule says the client stops executing files
-that change after first load. MuseState5 is therefore a new folder and a new
-SavedVariables global (`MuseState5DB`), so no stale catalog entry, stale SV or
-cached file list for `MuseState4` can influence it at all.
+Given candidate 1 (a catalog/pin keyed by addon identity), editing an installed
+addon in place cannot work, and the operator rule says the client stops executing
+files that change after first load. MuseState5 was therefore a new folder and a
+new SavedVariables global (`MuseState5DB`), and it did run in its first session —
+which is exactly why the v5 fix cannot be an edit to `MuseState5.lua` either.
+**MuseState6** is a new folder / new global (`MuseState6DB`) with the v5 code
+plus the six fixes above.
 
-The old addon folders (`MuseState3`, `MuseState4`, `MuseProbe`) are removed from
-both installs. Their SavedVariables files are left in place as evidence; the
-client cannot load them for a missing addon.
+The old addon folders (`MuseState3`, `MuseState4`, `MuseState5`, `MuseProbe`) are
+removed from both installs (backups outside `Interface/AddOns`). Their
+SavedVariables files are left in place as evidence; the client cannot load them
+for a missing addon.
 
-## 6. Robustness requirements derived from the candidates (how State5 meets them)
+## 6. Robustness requirements derived from the candidates (how the design meets them)
 
 | Requirement | Implementation |
 |---|---|
@@ -211,7 +269,7 @@ With it, the client writes `Logs/AddOnLoad.log` on every launch, containing
 (`Mode: Player`) pass. This is what will name the load-gate reason if it ever
 recurs, and it is harmless otherwise.
 
-## 8. Schema changes for consumers (State4 → State5)
+## 8. Schema changes for consumers (State4/5 → v6)
 
 Unchanged: `characters["Name - Realm"]`, `character`, `location`, `stats`,
 `spellbook`, `knownSpellIDs`, `talents`, `actionBars`, `equipment`, `inventory`,
@@ -225,7 +283,9 @@ Added / changed:
 * `equippedBags` is now an **array** of `{ bagID, invSlot, link, itemID, mapSource }`
   (it was a sparse map keyed by bag number and was always `{}`). It is also
   available as a map: `equippedBagsBySlot[invSlot] = link`, plus
-  `equippedBagCount`.
+  `equippedBagCount`. On this client `C_Container.ContainerIDToInventoryID`
+  maps bag 1–5 to inventory slots **31–35** (not 20–24), which is why hard-coded
+  retail slot numbers failed.
 * `skills[]` entries gain `isWeaponSkill`, and are deduplicated by name across
   `C_SkillInfo`, `GetProfessions` and the legacy skill-line API. Weapon skills
   (Wands, Defense, …) now appear.
@@ -238,15 +298,16 @@ Added / changed:
   `liveSignalsMax`, `partial`, `keptScalars`, `keptFields`, `diagSummary`,
   `loadCount`, `sessionID`, `addonVersion`.
 * `debug` is merged across sessions (never replaced), with the fields listed in
-  §6.
+  §6, plus `logoutCollectError` when the fallback logout collect fails.
 
 ## 9. Offline verification performed
 
-* `luajit -bl MuseState5/MuseState5.lua` and `lua -e loadfile(...)` parse clean
+* `luajit -bl MuseState6/MuseState6.lua` and `lua -e loadfile(...)` parse clean
   (Lua 5.1 and 5.4 syntax).
-* `harness5.lua` stubs the WoW API (including a secret attack-power component,
-  collapsed skill headers, a torn-down teardown and a legacy client with every
-  modern namespace missing) and asserts, under both LuaJIT and Lua 5.4:
+* `harness6.lua` stubs the WoW API (including secret *numbers* as well as a
+  secret attack-power component, collapsed skill headers, a torn-down teardown
+  and a legacy client with every modern namespace missing) and asserts, under
+  both LuaJIT and Lua 5.4:
   load stamp, event registration, login-before-collect, weapon skills via
   `C_SkillInfo`, `equippedBags` length 5 via `C_Container`, attack-power guard,
   completed quests via `C_QuestLog.GetAllCompletedQuestIDs`, recipe capture
@@ -254,87 +315,103 @@ Added / changed:
   (`dataAt` unchanged), a genuinely empty quest log *not* being pinned, a
   failed collect being recorded without wedging the next one, the watchdog
   firing after a 600 s gap, the slash command, and a legacy client where no
-  section throws. All checks pass.
+  section throws. It also reproduces the live v5 defect: a secret `UnitHealth`/
+  `GetMoney` number is not stored, a previous snapshot holding a secret number
+  does not break the next merge, and consecutive collects all succeed. All
+  checks pass.
 * `python3 read_state.py --summary fixture5.lua` renders the generated healthy
   snapshot; the generated degraded snapshot renders
   `Quality : DEGRADED (2/6 live signals); kept 13 sections: …` and
   `Data at : … (last good data)`.
-* The installed archiver, run from Terminal, now looks for `MuseState5.lua`
-  (`no snapshot yet or unreadable: …/MuseState5.lua`), and a forced launchd run
-  (02:36:41, exit 0) logs the same path.
+* The installed archiver, run from Terminal, now looks for `MuseState6.lua`
+  (`no snapshot yet or unreadable: …/MuseState6.lua`), and the launchd job's
+  forced run logs the same path.
 
 Not verified offline: anything that depends on the live client — see §11.
 
 ## 10. Installation record
 
-Repo sources (never installed): `MuseState5/MuseState5.{lua,toc}`,
-`harness5.lua`, `fixture5.lua`.
+Repo sources (never installed): `MuseState6/MuseState6.{lua,toc}`,
+`harness6.lua`, `fixture6.lua`. `MuseState5/` is kept only in git history; the
+installed copies of it were removed.
 
 | File | sha256 |
 |---|---|
-| `MuseState5.lua` | `a103414161c63a677adf3628b667477571dec1afddcb33c7981975a0ef73a49f` |
-| `MuseState5.toc` | `977ba8dff5136c0506b89f658df0c232cb0d0bb4681e9eb8e07d43bab4af2b34` |
+| `MuseState6.lua` | `2102076780445b8c00a1cee7975b65b81c2395cf056297ff4d0ea1da0e2e214d` |
+| `MuseState6.toc` | `a1f2bd44caf1098e2702061d48577502fd68c132f1ab3b369118be5c854c563e` |
 
 **Mac mini** (`/Volumes/Storage/Games/World of Warcraft/_forever_/Interface/AddOns`):
 
-* installed `MuseState5/MuseState5.lua` and `.toc`; both hashes match the table
+* installed `MuseState6/MuseState6.lua` and `.toc`; both hashes match the table
   above (`sh install_mac_mini.sh` re-verifies and is idempotent);
-* removed `MuseState3/`, `MuseState4/`, `MuseProbe/` (backup of the folders:
-  `~/Library/Application Support/MuseState/removed-addons-20261108/`);
-* `MuseState5` is the only `Muse*` addon left in `Interface/AddOns`.
+* removed `MuseState3/`, `MuseState4/`, `MuseState5/`, `MuseProbe/` (backups of
+  the folders outside `Interface/AddOns`);
+* `MuseState6` is the only `Muse*` addon left in `Interface/AddOns`.
 
 **Steam Deck** (`deck@steamdeck.taild80340.ts.net`,
 `~/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns`):
 
-* installed `MuseState5/MuseState5.lua` and `.toc`; both hashes match the table
-  above (verified with `sha256sum` on the Deck);
-* removed `MuseState3/`, `MuseState4/`, `MuseProbe/`;
-* `MuseState5` is the only `Muse*` addon left there.
+* `MuseState5/MuseState5.{lua,toc}` was installed earlier and its hashes matched
+  the v5 sources; `MuseState3`, `MuseState4`, `MuseProbe` were removed there.
+* The v6 update is **blocked**: Tailscale SSH now requires a per-session check
+  (`# Tailscale SSH requires an additional check. To authenticate, visit:
+  https://login.tailscale.com/a/...`), and the Deck's LAN port 22 is closed, so
+  there is no alternate route from this machine. Finish it after approving the
+  check with `sh install_deck.sh` (installs MuseState6, removes MuseState5, prints
+  both sides' sha256). Until then the Deck still has the v5 addon, whose first
+  collect per session works but whose later collects fail on the secret-number
+  defect.
 
 SavedVariables of the removed addons are intentionally left in `WTF/…/SavedVariables/`
 as evidence; the client cannot load them without a matching addon folder.
+`MuseState5.lua`'s SavedVariables (first live session) is kept for comparison.
 
 **History archiver** (`run_archive.sh`, `archive_history.py`, `read_state.py`):
 repo copies and the installed copies under
-`~/Library/Application Support/MuseState/` now default to `MuseState5.lua` and
-accept `MuseState5DB`; all three repo/installed pairs were hash-compared.
-The launchd job runs (`dev.briansunter.musestate-history`, exit 0) and asks for
-the MuseState5 path, but its `cp` from `/Volumes/Storage` is still denied by
-macOS TCC (`Operation not permitted` every 5 minutes in
+`~/Library/Application Support/MuseState/` now default to `MuseState6.lua` and
+accept `MuseState6DB`; all three repo/installed pairs were hash-compared.
+The launchd job runs (`dev.briansunter.musestate-history`) and asks for the
+MuseState6 path, but its `cp` from `/Volumes/Storage` is still denied by macOS
+TCC (`Operation not permitted` every 5 minutes in
 `~/Library/Logs/musestate-history.log`). **This is not fixed**: grant Full Disk
 Access to `/bin/sh` (System Settings → Privacy & Security → Full Disk Access) or
 run `python3 ~/Library/Application Support/MuseState/archive_history.py` from
 Terminal. Until then no new snapshot is archived automatically.
 
-## 11. What the first live snapshot still has to prove
+## 11. What remains to be proven
 
-1. That the client **executes `MuseState5.lua` at all** — visible as
-   `debug.loads` incrementing and `debug.lastLoadAtText` matching the session
-   start, and in `Logs/AddOnLoad.log` as `Interface/AddOns/MuseState5/MuseState5.lua`
-   under a `Mode: Player` load with no `Error(MuseState5)` line.
-2. That a **populated snapshot** is written: `spellbook` non-empty, `skills`
-   containing both professions and weapon skills, `equippedBags` length 5,
-   `equipment` non-empty, `stats.attackPower` present.
-3. That `questsCompletedCount > 0` with
-   `questsCompletedSource = "C_QuestLog.GetAllCompletedQuestIDs"`.
-4. That a recipe capture exists after opening a profession window
-   (`DB.recipes.professions[...]` non-empty, `debug.lastRecipeCapture.ok = true`).
-5. That **no `debug.attempts` entry has `ok = false`** and that
-   `debug.collects` grows across the session (the watchdog is alive).
-6. That a **second, later session still executes the file** (`debug.loads`
-   increments again). This is the one that proves the one-session load pattern is
-   gone for a fresh addon name; it cannot be proven by any single session.
-7. That the load gate named in §4 was not a blanket refusal of new addon
-   folders. If MuseState5 also goes silent, `Logs/AddOnLoad.log` (now enabled)
-   will contain the `Error(MuseState5): <REASON>` line for the in-world pass,
-   and `debug.loads` will stop incrementing while the SV file is still
-   re-saved — the same fingerprint documented in §2. In that case the addon
-   cannot fix it from inside the sandbox and the reason string is the next
-   thing to act on.
+Proven by the first live session (§3A):
+
+* the client executes a freshly installed MuseState addon
+  (`debug.loads`, `lastLoadAtText`, a populated snapshot);
+* the five v4 gaps that needed live APIs are fixed: weapon skills, equipped
+  bags, completed quests, guarded stats, recipe code that only calls
+  APIs present on this client;
+* 16/16 sections collect without an error in a normal early-login collect.
+
+Still to prove, in the next session with MuseState6:
+
+1. That a **second and later session still executes the file** (`debug.loads`
+   increments again). This is the one thing that distinguishes a fixed addon
+   name from the one-session pattern the old MuseState names fell into.
+2. That **no `debug.attempts` entry has `ok = false`** and `debug.collects`
+   grows across the session — i.e. the secret-number defect is gone in vivo
+   (offline it is covered by `harness6.lua`).
+3. That a **normal (non-first) collect** captures the fields the 14-second test
+   session could not: non-empty zone text, buffs, and the real quest log.
+4. That a **recipe capture** appears after opening a profession window
+   (`DB.recipes.professions[...]` non-empty, `debug.lastRecipeCapture.ok = true`)
+   — the one gap that needs a deliberate in-game action.
+5. That the load gate named in §4 was not a blanket refusal of new addon
+   folders. If MuseState6 also goes silent, `Logs/AddOnLoad.log` (enabled on the
+   mini) will contain the `Error(MuseState6): <REASON>` line for the in-world
+   pass, and `debug.loads` will stop incrementing while the SV file is still
+   re-saved — the same fingerprint documented in §2.
 
 Quick check after the session (all read-only):
 
 ```sh
-python3 read_state.py --summary   "/Volumes/Storage/Games/World of Warcraft/_forever_/WTF/Account/315367748#1/SavedVariables/MuseState5.lua"
-grep -n "MuseState5" "/Volumes/Storage/Games/World of Warcraft/_forever_/Logs/AddOnLoad.log"
+python3 read_state.py --summary \
+  "/Volumes/Storage/Games/World of Warcraft/_forever_/WTF/Account/315367748#1/SavedVariables/MuseState6.lua"
+grep -n "MuseState6" "/Volumes/Storage/Games/World of Warcraft/_forever_/Logs/AddOnLoad.log"
 ```

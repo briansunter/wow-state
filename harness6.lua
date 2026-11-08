@@ -1,12 +1,12 @@
--- harness5.lua: offline stub harness for MuseState5.lua.
+-- harness6.lua: offline stub harness for MuseState6.lua.
 --
 -- Not part of the addon (never installed). It defines just enough of the WoW API
--- to load MuseState5.lua outside the game, fire the real event sequence, then
+-- to load MuseState6.lua outside the game, fire the real event sequence, then
 -- simulate a torn-down logout collect and assert keep-last-good behaviour.
 --
 -- Run: luajit harness5.lua   (or: lua harness5.lua)
 -- Fixtures:
---   MUSE_DUMP=/path        write a healthy MuseState5DB SavedVariables file
+--   MUSE_DUMP=/path        write a healthy MuseState6DB SavedVariables file
 --   MUSE_DUMP_DEGRADED=/path write the post-teardown (degraded) snapshot instead
 
 local STUB = {
@@ -41,7 +41,11 @@ local SECRET_MT = {
 local function secret()
   return setmetatable({ __secret = true }, SECRET_MT)
 end
-issecretvalue = function(v) return type(v) == "table" and getmetatable(v) == SECRET_MT or false end
+local SECRET_NUMBERS = { [999999] = true }
+issecretvalue = function(v)
+  if type(v) == "table" and getmetatable(v) == SECRET_MT then return true end
+  return SECRET_NUMBERS[v] == true
+end
 
 -- ---------------------------------------------------------------------------
 -- Frames, events, timers
@@ -126,11 +130,19 @@ UnitLevel = function() if good() then return 13 end return 0 end
 UnitXP = function() if good() then return 2257 end return 0 end
 UnitXPMax = function() if good() then return 11400 end return 0 end
 GetXPExhaustion = function() if good() then return 0 end return 0 end
-GetMoney = function() if good() then return 8834 end return 0 end
+GetMoney = function()
+  if not good() then return 0 end
+  if STUB.secretMoney then return 999999 end
+  return 8834
+end
 GetBindLocation = function() if good() then return "Valanaar" end return nil end
 GetGuildInfo = function() return nil end
 UnitIsPVP = function() return good() end
-UnitHealth = function() if good() then return 300 end return 0 end
+UnitHealth = function()
+  if not good() then return 0 end
+  if STUB.secretHealth then return 999999 end
+  return 300
+end
 UnitHealthMax = function() if good() then return 252 end return 0 end
 UnitPowerType = function() if good() then return 0 end return 0 end
 UnitPower = function() if good() then return 300 end return 0 end
@@ -377,7 +389,7 @@ end
 
 local function dumpDB(path)
   local f = assert(io.open(path, "w"))
-  f:write("\nMuseState5DB = " .. serialize(MuseState5DB, 0) .. "\n")
+  f:write("\nMuseState6DB = " .. serialize(MuseState6DB, 0) .. "\n")
   f:close()
   io.write("wrote " .. path .. "\n")
 end
@@ -385,7 +397,7 @@ end
 -- ---------------------------------------------------------------------------
 -- Load the addon
 -- ---------------------------------------------------------------------------
-assert(loadfile("MuseState5/MuseState5.lua"))()
+assert(loadfile("MuseState6/MuseState6.lua"))()
 
 local function check(cond, msg)
   if not cond then
@@ -395,15 +407,15 @@ local function check(cond, msg)
   io.write("ok - " .. msg .. "\n")
 end
 
-local DB = MuseState5DB
-check(DB ~= nil, "SavedVariables global MuseState5DB created")
+local DB = MuseState6DB
+check(DB ~= nil, "SavedVariables global MuseState6DB created")
 check(DB.debug.loads == 1, "load stamped (loads=1)")
 check(DB.debug.handlerInstalled == true, "event handler installed before registration")
 check(DB.debug.registered and DB.debug.registered >= 16, "events registered (" .. tostring(DB.debug.registered) .. ")")
 check(#DB.debug.failed == 0, "no rejected event names")
 check(type(DB.debug.lastLoadAtText) == "string", "load timestamp recorded")
 
-STUB.Fire("ADDON_LOADED", "MuseState5")
+STUB.Fire("ADDON_LOADED", "MuseState6")
 STUB.Fire("PLAYER_LOGIN")
 check(DB.debug.sessionActive == true, "login recorded before first collect")
 check(type(DB.session.loginAt) == "number", "session.loginAt set")
@@ -436,13 +448,44 @@ check(skillNames["Wands"] == true and skillNames["Defense"] == true, "weapon ski
 check(#snap.skills == 7, "no duplicate skill rows (" .. #snap.skills .. ")")
 check(DB.debug.skillExpandDone == true, "skill headers expanded once")
 
+-- Secret *numbers* (the live 2026-11-08 failure): UnitHealth/UnitPower return a
+-- number flagged secret. It must never be stored, compared, or merged.
+STUB.secretHealth = true
+STUB.secretMoney = true
+STUB.now = STUB.now + 10
+STUB.Fire("QUEST_LOG_UPDATE")
+local secretSnap = DB.characters[key]
+check(secretSnap.stats.health ~= 999999 and secretSnap.stats.health == 300, "secret health number not stored (kept last good)")
+check(secretSnap.character.money == 8834, "secret money did not replace the last known value")
+check(secretSnap.diag.stats._ok == true, "stats survived a secret number")
+
+-- Simulate a previous in-memory snapshot that still holds a secret number (the
+-- exact state v5 wrote into stats.health/power): the next merge must not throw.
+secretSnap.stats.health = 999999
+secretSnap.stats.power = 999999
+STUB.now = STUB.now + 10
+STUB.Fire("QUEST_LOG_UPDATE")
+check(DB.debug.lastCollectOk == true, "merge tolerated secrets in the previous snapshot")
+check(DB.characters[key].stats.health ~= 999999, "secret value not carried into the new snapshot")
+
+-- Two consecutive collects must both succeed (v5 failed every collect after the
+-- first one in the session).
+local okBefore = DB.debug.collectsFailed
+STUB.now = STUB.now + 10
+STUB.Fire("BAG_UPDATE_DELAYED")
+STUB.now = STUB.now + 10
+STUB.Fire("BAG_UPDATE_DELAYED")
+check(DB.debug.collectsFailed == okBefore, "consecutive collects all succeed")
+STUB.secretHealth = false
+STUB.secretMoney = false
+
 STUB.Fire("TRADE_SKILL_SHOW")
 STUB.RunTimers()
 check(DB.recipes.professions["Tailoring"] ~= nil, "recipes captured without GetTradeSkillLine")
 check(#DB.recipes.professions["Tailoring"].recipes == 3, "recipe list length")
 
-local firstCollectedAt = snap.collectedAt
-local firstDataAt = snap.dataAt
+local firstCollectedAt = DB.characters[key].collectedAt
+local firstDataAt = DB.characters[key].dataAt
 
 -- A collect that dies before any section runs (client API throwing at the top)
 -- must be recorded, must keep the previous snapshot, and must not wedge later
@@ -526,7 +569,7 @@ check(type(DB.debug.lastHeartbeatAt) == "number", "watchdog heartbeat stamped")
 check(DB.debug.collects > before, "watchdog fired a collect after a long gap")
 
 -- Slash command must not error and must run a collect.
-SlashCmdList["MUSESTATE5"]()
+SlashCmdList["MUSESTATE6"]()
 check(#STUB.printed > 0, "slash command printed a status line")
 
 -- Legacy/classic-shaped client: every modern namespace absent. The addon must

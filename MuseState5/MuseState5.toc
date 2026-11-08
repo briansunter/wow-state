@@ -1,8 +1,0 @@
-## Interface: 16001
-## Title: Muse State Snapshot 5
-## Notes: Exports full character state to SavedVariables so Muse can read it outside the game. No UI. Slash command: /musestate5
-## Author: Muse for Brian
-## Version: 5.0.0
-## SavedVariables: MuseState5DB
-
-MuseState5.lua
