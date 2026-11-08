@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Read a World of Warcraft SavedVariables file containing MuseStateDB.
 
-Standard library only. WoW writes SavedVariables as Lua table constructors;
-this module parses that subset of Lua 5.1 and either emits JSON (default) or,
-with --summary, prints a compact human digest of the latest character snapshot.
+Accepts MuseState5DB (current), MuseState4DB, MuseState3DB, MuseState2DB and the
+original MuseStateDB. Standard library only. WoW writes SavedVariables as Lua
+table constructors; this module parses that subset of Lua 5.1 and either emits
+JSON (default) or, with --summary, prints a compact human digest of the latest
+character snapshot.
 
 Usage:
     python3 read_state.py [PATH]            # dump the parsed file as JSON
@@ -20,7 +22,16 @@ from typing import Any
 
 DEFAULT_SV_PATH = (
     "/Volumes/Storage/Games/World of Warcraft/_forever_/WTF/Account/"
-    "315367748#1/SavedVariables/MuseState4.lua"
+    "315367748#1/SavedVariables/MuseState5.lua"
+)
+
+# Newest first. Every MuseState generation is still readable.
+DB_GLOBAL_NAMES = (
+    "MuseState5DB",
+    "MuseState4DB",
+    "MuseState3DB",
+    "MuseState2DB",
+    "MuseStateDB",
 )
 
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -368,20 +379,33 @@ def _quest_complete(quest: Any) -> bool:
     return value == 1 or value is True or value == "1"
 
 
+def _db_table(doc: dict) -> dict | None:
+    """Return the first MuseState DB table found in a parsed SV document."""
+    for name in DB_GLOBAL_NAMES:
+        value = doc.get(name)
+        if isinstance(value, dict):
+            return value
+    return None
+
+
+def _snapshot_stamp(value: Any) -> float:
+    """Freshness of a snapshot: dataAt (State5) falls back to collectedAt."""
+    if not isinstance(value, dict):
+        return -1.0
+    for field in ("dataAt", "collectedAt"):
+        stamp = _num(value.get(field))
+        if stamp is not None:
+            return float(stamp)
+    return -1.0
+
+
 def _latest_snapshot(db: dict) -> tuple[Any, Any]:
     chars = db.get("characters")
     if not isinstance(chars, dict) or not chars:
         return None, None
     key = db.get("lastKey")
     if not isinstance(key, str) or key not in chars:
-        def stamp(item: tuple[Any, Any]) -> float:
-            value = item[1]
-            if isinstance(value, dict):
-                t = _num(value.get("collectedAt"))
-                if t is not None:
-                    return float(t)
-            return -1.0
-        key = max(chars.items(), key=stamp)[0]
+        key = max(chars.items(), key=lambda item: _snapshot_stamp(item[1]))[0]
     return key, chars.get(key)
 
 
@@ -445,6 +469,17 @@ def print_summary(db: dict, path: str) -> int:
     lines = [f"=== MuseState snapshot: {key} ==="]
     if snap.get("collectedAtText"):
         lines.append(f"Captured    : {snap['collectedAtText']}")
+    if snap.get("dataAtText") and snap.get("dataAtText") != snap.get("collectedAtText"):
+        lines.append(f"Data at     : {snap['dataAtText']} (last good data)")
+    kept = _entries(snap.get("keptFromPrevious"))
+    if snap.get("degraded") or kept:
+        quality = "DEGRADED" if snap.get("degraded") else "PARTIAL"
+        detail = ""
+        if snap.get("liveSignals") is not None:
+            detail = (f" ({snap.get('liveSignals')}/{snap.get('liveSignalsMax')}"
+                      f" live signals)")
+        kept_txt = f"; kept {len(kept)} sections: {', '.join(map(str, kept))}" if kept else ""
+        lines.append(f"Quality     : {quality}{detail}{kept_txt}")
 
     lines.append(
         f"Character   : {char.get('name', 'n/a')} | {char.get('class', 'n/a')}"
@@ -502,6 +537,25 @@ def print_summary(db: dict, path: str) -> int:
     detail = f" (slots {', '.join(map(str, slots))})" if slots else ""
     lines.append(f"Equipment   : {len(slots)}/20 slots filled{detail}")
 
+    bags = _entries(snap.get("equippedBags"))
+    bag_count = _num(snap.get("equippedBagCount"))
+    if bag_count is None:
+        bag_count = len(bags) if bags else 0
+    lines.append(f"Equipped bags: {int(bag_count)}")
+    for bag in bags:
+        if isinstance(bag, dict):
+            label = _item_label(bag.get("link"))
+            lines.append(
+                f"  - bag {bag.get('bagID', '?')} -> inv slot "
+                f"{bag.get('invSlot', '?')}: {label or bag.get('itemID', '?')}"
+            )
+
+    completed = _num(snap.get("questsCompletedCount"))
+    if completed is not None:
+        source = snap.get("questsCompletedSource") or "?"
+        truncated = " (truncated)" if snap.get("questsCompletedTruncated") else ""
+        lines.append(f"Completed   : {int(completed)} quest IDs{truncated} via {source}")
+
     buffs = _buff_names(snap.get("buffs"))
     lines.append(f"Buffs       : {len(buffs)} -> " + (", ".join(buffs) if buffs else "none"))
 
@@ -520,6 +574,28 @@ def print_summary(db: dict, path: str) -> int:
     lines.append(f"Reputations : {len(reps)}")
     for r in reps:
         lines.append(f"  - {r.get('name', '?')} standing {r.get('standing', '?')} ({r.get('value', '?')})")
+
+    debug = db.get("debug")
+    if isinstance(debug, dict):
+        attempts = len(_entries(debug.get("attempts")))
+        lines.append(
+            f"Collects    : {debug.get('collects', '?')} total, "
+            f"{debug.get('collectsFailed', 0)} failed, "
+            f"{attempts} recent attempt(s) recorded"
+        )
+        if debug.get("lastCollectAtText"):
+            lines.append(f"Last collect: {debug['lastCollectAtText']}"
+                         f" ({debug.get('lastReason', '?')})")
+        if debug.get("lastLoadAtText"):
+            lines.append(f"Addon loads : {debug.get('loads', '?')}"
+                         f" (last {debug['lastLoadAtText']})")
+
+    recipes = db.get("recipes")
+    if isinstance(recipes, dict) and isinstance(recipes.get("professions"), dict):
+        profs = [k for k, v in recipes["professions"].items()
+                 if isinstance(v, dict) and _entries(v.get("recipes"))]
+        if profs:
+            lines.append(f"Recipes     : {', '.join(sorted(map(str, profs)))}")
 
     diag = snap.get("diag")
     if isinstance(diag, dict):
@@ -559,13 +635,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         doc = read_sv(args.path)
         if args.summary:
-            db = doc.get("MuseState4DB") or doc.get("MuseState3DB") or doc.get("MuseState2DB") or doc.get("MuseStateDB")
-            if not isinstance(db, dict):
+            db = _db_table(doc)
+            if db is None:
                 print(f"No MuseStateDB table found in {args.path}; nothing to summarize.")
                 return 1
             return print_summary(db, args.path)
 
-        if not any(k in doc for k in ("MuseState4DB", "MuseState3DB", "MuseState2DB", "MuseStateDB")):
+        if _db_table(doc) is None:
             print(
                 f"Warning: no MuseStateDB table in {args.path}; "
                 "showing all parsed globals.",

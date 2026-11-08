@@ -5,6 +5,9 @@
 -- simulate a torn-down logout collect and assert keep-last-good behaviour.
 --
 -- Run: luajit harness5.lua   (or: lua harness5.lua)
+-- Fixtures:
+--   MUSE_DUMP=/path        write a healthy MuseState5DB SavedVariables file
+--   MUSE_DUMP_DEGRADED=/path write the post-teardown (degraded) snapshot instead
 
 local STUB = {
   now = 1794123317,
@@ -340,6 +343,46 @@ C_TradeSkillUI = {
 }
 
 -- ---------------------------------------------------------------------------
+-- Optional SavedVariables dump (fixture generator for read_state.py)
+-- ---------------------------------------------------------------------------
+local function sortedKeys(t)
+  local nums, strs = {}, {}
+  for k in pairs(t) do
+    if type(k) == "number" then nums[#nums + 1] = k
+    else strs[#strs + 1] = tostring(k) end
+  end
+  table.sort(nums)
+  table.sort(strs)
+  return nums, strs
+end
+
+local function serialize(v, indent)
+  local tv = type(v)
+  if tv == "string" then return string.format("%q", v) end
+  if tv == "number" or tv == "boolean" then return tostring(v) end
+  if tv ~= "table" then return "nil" end
+  local pad = string.rep("\t", indent)
+  local pad2 = string.rep("\t", indent + 1)
+  local nums, strs = sortedKeys(v)
+  local parts = { "{\n" }
+  for _, k in ipairs(nums) do
+    parts[#parts + 1] = pad2 .. "[" .. tostring(k) .. "] = " .. serialize(v[k], indent + 1) .. ",\n"
+  end
+  for _, k in ipairs(strs) do
+    parts[#parts + 1] = pad2 .. "[" .. string.format("%q", k) .. "] = " .. serialize(v[k], indent + 1) .. ",\n"
+  end
+  parts[#parts + 1] = pad .. "}"
+  return table.concat(parts)
+end
+
+local function dumpDB(path)
+  local f = assert(io.open(path, "w"))
+  f:write("\nMuseState5DB = " .. serialize(MuseState5DB, 0) .. "\n")
+  f:close()
+  io.write("wrote " .. path .. "\n")
+end
+
+-- ---------------------------------------------------------------------------
 -- Load the addon
 -- ---------------------------------------------------------------------------
 assert(loadfile("MuseState5/MuseState5.lua"))()
@@ -432,6 +475,8 @@ check(#DB.characters[key].questLog == 3, "quest log repopulated")
 firstCollectedAt = DB.characters[key].collectedAt
 firstDataAt = DB.characters[key].dataAt
 
+if os.getenv("MUSE_DUMP") then dumpDB(os.getenv("MUSE_DUMP")) end
+
 -- Torn-down read: every live API returns nil/0 and the attack-power components
 -- are secret. The snapshot must keep the good data (keep-last-good).
 STUB.degraded = true
@@ -452,6 +497,8 @@ check(after.stats.healthMax == 252, "stats kept from previous (healthMax)")
 check(after.character.level == 13, "level kept from previous")
 check(#after.keptFromPrevious > 0, "keptFromPrevious names the kept sections")
 check(after.diag ~= nil and after.diag.bags._ok == true, "degraded collect did not abort")
+
+if os.getenv("MUSE_DUMP_DEGRADED") then dumpDB(os.getenv("MUSE_DUMP_DEGRADED")) end
 
 -- Normal logout: never re-collect during teardown (this is what zeroed v3).
 DB.debug.sessionCollects = 5
