@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Keep MuseState SavedVariables snapshot history outside the game.
 
-World of Warcraft rewrites SavedVariables/MuseState4.lua on every flush
+World of Warcraft rewrites SavedVariables/MuseState5.lua on every flush
 (logout / reload), so the previous snapshot is lost. This script copies each
 *changed* version into a history folder before the next flush overwrites it,
 and writes a parsed JSON sidecar next to it using read_state.py.
@@ -26,7 +26,7 @@ from pathlib import Path
 
 DEFAULT_SOURCE = (
     "/Volumes/Storage/Games/World of Warcraft/_forever_/WTF/Account/"
-    "315367748#1/SavedVariables/MuseState4.lua"
+    "315367748#1/SavedVariables/MuseState5.lua"
 )
 _HERE = Path(__file__).resolve().parent
 DEFAULT_DEST = str(_HERE / "history")

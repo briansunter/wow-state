@@ -4,7 +4,7 @@
 # local copy with cp, then run the archiver on the local copy (all state lives in
 # ~/Library/Application Support/MuseState, which launchd jobs can write).
 BASE="$HOME/Library/Application Support/MuseState"
-SRC="${MUSESTATE_SV:-/Volumes/Storage/Games/World of Warcraft/_forever_/WTF/Account/315367748#1/SavedVariables/MuseState4.lua}"
+SRC="${MUSESTATE_SV:-/Volumes/Storage/Games/World of Warcraft/_forever_/WTF/Account/315367748#1/SavedVariables/MuseState5.lua}"
 DEST="${MUSESTATE_DEST:-$BASE/history}"
 mkdir -p "$BASE/incoming"
 STAGE="$BASE/incoming/$(basename "$SRC")"
