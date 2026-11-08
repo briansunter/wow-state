@@ -461,7 +461,12 @@ harmless for a snapshot — each session rebuilds the full state — but it mean
 The cross-session record is the archiver's history.
 
 The re-attach writes to `/Volumes/Storage`, which a launchd job may only do with
-**Full Disk Access for `/bin/sh`**. Until that is granted the agent exits
-silently; run `sh ~/Library/Application Support/MuseState/sv_bootstrap.sh` from
-Terminal after a session (Terminal already has access). The same grant also fixes
-the history archiver's `cp` denial.
+**Full Disk Access for `/bin/sh`**. That grant is now in place (2026-11-08
+12:49) and verified end to end: a real session saved the SV with the marker
+gone, and 20 s after the client exited the agent re-attached it
+(`[2026-11-08 13:08:38] bootstrap attached (87745 bytes)`). The same grant fixed
+the history archiver's `cp` denial: it archived `MuseState-20261108-125233.lua`
+and wrote its JSON sidecar (`last exit code = 0`).
+
+`read_state.py` truncates the text at the `-- MUSE_BOOTSTRAP_V1` marker before
+parsing, so the JSON reader/archiver still see only the data part.

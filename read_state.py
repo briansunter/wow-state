@@ -301,6 +301,12 @@ def read_sv(path: str) -> dict[str, Any]:
         raise SVError(f"Cannot read SavedVariables file {path}: {exc}")
 
     text = text.lstrip("\ufeff")
+    # The client executes the SavedVariables file as Lua, and MuseState uses
+    # that to keep collecting after the client pins the addon: sv_bootstrap.sh
+    # appends a Lua block after the data. Only the data part is parsed here.
+    marker = text.find("-- MUSE_BOOTSTRAP_V1")
+    if marker >= 0:
+        text = text[:marker]
     if not text.strip():
         raise SVError(f"SavedVariables file is empty: {path}")
 
