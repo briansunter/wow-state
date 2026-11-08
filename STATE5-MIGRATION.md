@@ -223,8 +223,9 @@ Ruled out by evidence:
   `## Interface: 16001`; Questie keeps working.
 * *Lua syntax/runtime error* — no error in the console history (§2.4).
 
-The next live session will name the reason: `SET addonLoadDebugging "1"` is now
-in `WTF/Config.wtf`, and the addon stamps its own load in the DB. See §9.
+The next live session can name the reason if `addonLoadDebugging` is set for that
+launch (it is not persisted by this client), and the addon always stamps its own
+load in the DB, so a skipped addon is still detectable from the SV. See §7.
 
 ## 5. Why each fix ships as a fresh addon (State5, now State6)
 
@@ -254,14 +255,22 @@ for a missing addon.
 
 ## 7. Client diagnostic switch
 
-`WTF/Config.wtf` on the Mac mini now contains:
-
 ```
-SET addonLoadDebugging "1"
+SET addonLoadDebugging "1"     # in WTF/Config.wtf, added before the next launch
 ```
 
-(the Deck copy was not edited; it can be enabled there in-game with
-`/console addonLoadDebugging 1`).
+Important: this client does **not persist** that CVar — it was dropped from
+`Config.wtf` when the 11:56 session exited, so re-add it before a launch that
+needs diagnosing (or run `/console addonLoadDebugging 1` in-game). The Deck copy
+was not edited.
+
+Also note the client **truncates `Logs/AddOnLoad.log` when it returns to the
+character-select screen** (the 11:57 file starts at 11:57:03 and contains only the
+glue load). To capture the in-world pass, copy the log while still in-world:
+
+```sh
+cp "/Volumes/Storage/Games/World of Warcraft/_forever_/Logs/AddOnLoad.log" /tmp/addonload-inworld.log
+```
 
 With it, the client writes `Logs/AddOnLoad.log` on every launch, containing
 `Loading AddOn (Mode: …, Chain: …)`, `Interface/AddOns/<addon>/<file>` and
@@ -403,10 +412,10 @@ Still to prove, in the next session with MuseState6:
    (`DB.recipes.professions[...]` non-empty, `debug.lastRecipeCapture.ok = true`)
    — the one gap that needs a deliberate in-game action.
 5. That the load gate named in §4 was not a blanket refusal of new addon
-   folders. If MuseState6 also goes silent, `Logs/AddOnLoad.log` (enabled on the
-   mini) will contain the `Error(MuseState6): <REASON>` line for the in-world
-   pass, and `debug.loads` will stop incrementing while the SV file is still
-   re-saved — the same fingerprint documented in §2.
+   folders. If MuseState6 also goes silent, `debug.loads` will stop incrementing
+   while the SV file is still re-saved — the same fingerprint documented in §2 —
+   and `Logs/AddOnLoad.log` (if copied while in-world, see §7) will contain the
+   `Error(MuseState6): <REASON>` line for the in-world pass.
 
 Quick check after the session (all read-only):
 
