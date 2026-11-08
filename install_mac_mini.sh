@@ -28,6 +28,28 @@ for d in MuseState3 MuseState4 MuseState5 MuseProbe; do
   rm -rf "$ADDONS/$d"
 done
 
+# --- SavedVariables carrier -------------------------------------------------
+# The client stops executing a fresh addon's Lua after its first session, so
+# the collector is also carried by the addon's SavedVariables file, which the
+# client still executes every session. This installs the re-attach agent and
+# seeds the current SV file if it exists.
+B="$HOME/Library/Application Support/MuseState"
+SV="${MUSESTATE_SV:-/Volumes/Storage/Games/World of Warcraft/_forever_/WTF/Account/315367748#1/SavedVariables/MuseState6.lua}"
+sh "$HERE/make_bootstrap.sh"
+mkdir -p "$B"
+cp "$HERE/bootstrap.lua" "$B/bootstrap.lua"
+cp "$HERE/sv_bootstrap.sh" "$B/sv_bootstrap.sh"
+chmod +x "$B/sv_bootstrap.sh"
+cp "$HERE/musestate-svbootstrap.plist" "$HOME/Library/LaunchAgents/dev.briansunter.musestate-svbootstrap.plist"
+launchctl bootout "gui/$(id -u)/dev.briansunter.musestate-svbootstrap" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/dev.briansunter.musestate-svbootstrap.plist" || true
+if [ -f "$SV" ] && ! pgrep -f "/World of Warcraft.app/Contents/MacOS/World of Warcraft" >/dev/null 2>&1; then
+  if ! grep -q MUSE_BOOTSTRAP_V1 "$SV"; then
+    printf '\n\n' >> "$SV"
+    cat "$B/bootstrap.lua" >> "$SV"
+  fi
+fi
+
 status=0
 for f in MuseState6.lua MuseState6.toc; do
   repo=$(shasum -a 256 "$SRC/$f" | cut -d' ' -f1)

@@ -424,3 +424,44 @@ python3 read_state.py --summary \
   "/Volumes/Storage/Games/World of Warcraft/_forever_/WTF/Account/315367748#1/SavedVariables/MuseState6.lua"
 grep -n "MuseState6" "/Volumes/Storage/Games/World of Warcraft/_forever_/Logs/AddOnLoad.log"
 ```
+
+## 12. The SavedVariables carrier (v6.1): execution after the pin
+
+The client pins a fresh addon after its first session (four confirmations:
+MuseState3/4/5/6). Touching the files does not revive it (tested 2026-11-08
+12:15 → next session `debug.loads` stayed 1). But one thing is still loaded and
+**executed** every session: the addon's SavedVariables file.
+
+Proven with a two-line probe appended to `MuseState6.lua`:
+
+```lua
+MuseState6DB.__svProbe = (MuseState6DB.__svProbe or 0) + 1
+```
+
+The next save contained `["__svProbe"] = 1` — the client runs the SavedVariables
+file as a Lua chunk. So the collector is now carried by the SV file:
+
+* `make_bootstrap.sh` wraps `MuseState6/MuseState6.lua` in
+  `pcall(function() … end)` with a `MUSE_BOOTSTRAP_V1` marker (`bootstrap.lua`);
+* `sv_bootstrap.sh` (LaunchAgent `dev.briansunter.musestate-svbootstrap`,
+  `WatchPaths` on the SV file + 15 s interval) re-appends it whenever the client
+  has rewritten the file and the client is not running;
+* `install_mac_mini.sh` generates the bootstrap, installs the agent and seeds
+  the current SV.
+
+Verified live (sessions at 12:32, 12:37, 12:42 on 2026-11-08): every session
+executed the carrier, collected 5–7 times, `collectsFailed = 0`, 16/16 sections,
+fresh `collectedAt`, weapon skills, 5 bags, 131 completed quests.
+
+One client quirk to know: when the pinned addon's SV is loaded, the client
+executes the chunk but does **not** restore the table data into the addon's
+global (the collector starts from an empty `MuseState6DB` each session). That is
+harmless for a snapshot — each session rebuilds the full state — but it means
+`debug.loads` is always 1 and `debug.attempts` covers only the current session.
+The cross-session record is the archiver's history.
+
+The re-attach writes to `/Volumes/Storage`, which a launchd job may only do with
+**Full Disk Access for `/bin/sh`**. Until that is granted the agent exits
+silently; run `sh ~/Library/Application Support/MuseState/sv_bootstrap.sh` from
+Terminal after a session (Terminal already has access). The same grant also fixes
+the history archiver's `cp` denial.
