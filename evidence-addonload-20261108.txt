@@ -1,0 +1,11 @@
+# AddOnLoad.log excerpt captured 2026-11-08 for MuseState5 root-cause analysis
+# Client: wowf build 70862; capture taken at the character-select (glue) phase.
+# CVar addonLoadDebugging=1 was enabled by this investigation; the Nov 7 23:38 session had no addon log.
+
+2194:11/8 02:21:59.482    [Global][Chain:Full][Mode:Full] Error(EnhanceQoL): USER_ADDONS_DISABLED
+2197:11/8 02:21:59.482    [Global][Chain:Full][Mode:Full] Error(MuseProbe): USER_ADDONS_DISABLED
+2200:11/8 02:21:59.482    [Global][Chain:Full][Mode:Full] Error(MuseState3): USER_ADDONS_DISABLED
+2203:11/8 02:21:59.482    [Global][Chain:Full][Mode:Full] Error(MuseState4): USER_ADDONS_DISABLED
+2206:11/8 02:21:59.482    [Global][Chain:Full][Mode:Full] Error(Questie): USER_ADDONS_DISABLED
+
+# Every user addon reports USER_ADDONS_DISABLED at glue; the client still loads TOC + SavedVariables.
