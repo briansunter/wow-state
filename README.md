@@ -4,13 +4,20 @@
 
 **Downloads & Directories:** [PyPI](https://pypi.org/project/wow-state/) · [CurseForge](https://www.curseforge.com/wow/addons/wowstate) · [Wago Addons](https://addons.wago.io/addons/wowstate) · [WoWInterface](https://www.wowinterface.com/downloads/info27347-WoWState.html) · [GitHub Releases](https://github.com/briansunter/wow-state/releases/latest)
 
+## Quick Start
+
+1. **Install the WoW addon** (via CurseForge / Wago / WoWInterface, or `sh scripts/install.sh`).
+2. **Type `/wowstate` in-game** (or log out / `/reload`) to write your fresh character snapshot to `SavedVariables/WoWState.lua`.
+3. **Run `uvx wow-state`** from any terminal or AI assistant to output a compact, auto-discovered JSON digest (no installation required).
+
 ## Features
 
 - **Full character snapshot**: identity, `/played` time, location/coordinates/instance, item level, secondary/tertiary/ranged/resistance/weapon/movement stats, combat ratings, weapon & profession skills, spellbook, talents & Retail spec/loadouts, action bars, equipped gear (with per-slot iLvl), carried bags, bank/Reagent/Warband contents, active & completed quests, reputations, currencies, buffs/debuffs, macros, mounts/achievements, PvP stats/ratings, instance lockouts/Mythic+/Great Vault, and active pet state.
-- **Self-healing & resilient**: every collector section runs inside `xpcall`; `Collect()` is `pcall`-guarded with re-entrancy protection, scheduled timers, and a 30s/180s `OnUpdate` watchdog.
+- **Self-healing, combat-safe & resilient**: every collector section runs inside `xpcall`; `Collect()` is `pcall`-guarded with re-entrancy protection, burst coalescing (trailing collect on rapid loot/bag events), combat deferral (`PLAYER_REGEN_ENABLED` catch-up), scheduled timers, a 30s/180s `OnUpdate` watchdog, and native `ADDON_LOADED` `SavedVariables` sync across sessions.
+- **One-command disk flush**: running `/wowstate` (or `/wstate`) refreshes your snapshot and reloads the UI to flush `SavedVariables/WoWState.lua` to disk immediately.
 - **Keep-last-good merge**: torn-down logout or early-login collects never overwrite populated character sections with empty/zeroed state, and restricted/secret client values are safely ignored.
 - **Multi-flavor TOC support**: ships with a multi-flavor `## Interface:` manifest for Retail (`Mainline`), Mists of Pandaria Classic (`Mists`), Cataclysm Classic (`Cata`), TBC Classic (`TBC`), Classic Era (`Vanilla`), and custom `16001` builds.
-- **Zero-dependency Python CLI & archiver**: parses WoW's Lua `SavedVariables` (including `\ddd` UTF-8 byte escapes and long strings) using only Python's standard library, with auto-discovery, `--summary`, `--section`, `--arrays`, and idempotent snapshot archiving with JSON sidecars.
+- **Zero-dependency Python CLI & archiver**: parses WoW's Lua `SavedVariables` (including `\ddd` UTF-8 byte escapes and long strings) using only Python's standard library, with auto-discovery, compact AI JSON (`--only`), `--summary`, `--section`, `--raw`, and idempotent snapshot archiving with JSON sidecars.
 - **Project-local AI skill**: includes `.agents/skills/wow-state/` so coding assistants in this repo know how to discover, query, and interpret character snapshots.
 
 ## Installation
@@ -59,7 +66,8 @@ PYTHONPATH=src python3 -m wow_state
 
 ## In-Game Slash Commands
 
-- `/wowstate` or `/wstate` — refresh the character snapshot immediately (flushes to disk on `/reload` or logout)
+- `/wowstate` or `/wstate` (also `/wowstate save`) — refresh the snapshot and immediately reload the UI to flush `SavedVariables/WoWState.lua` to disk
+- `/wowstate collect` — refresh the snapshot in memory only (without reloading the UI)
 - `/wowstate status` — print addon version, load count, collect counts, and last collect status
 - `/wowstate help` — show slash command usage
 
@@ -68,7 +76,7 @@ PYTHONPATH=src python3 -m wow_state
 ### Inspect SavedVariables (`wow-state`)
 
 ```sh
-# Print a compact AI-ready JSON digest for the latest character (default)
+# Print a compact AI-ready JSON digest for the latest character (default; --only names are case-insensitive)
 wow-state
 wow-state --only character,stats,equipment
 wow-state --character "Lyra" --indent 2
@@ -83,13 +91,17 @@ wow-state --summary
 wow-state --summary --character "Lyra"
 wow-state --summary --all
 
-# Query a single raw section as clean JSON arrays
+# Query a single raw section as JSON (Lua sequences become arrays; --no-arrays keeps raw keys)
 wow-state --section inventory
 wow-state --section equipment
 wow-state --section questLog
+wow-state --section recipes
 
 # Dump the entire raw parsed SavedVariables file as JSON
 wow-state --raw path/to/SavedVariables/WoWState.lua
+
+# The path may also be a WoW install, flavor, account, or SavedVariables folder
+wow-state "/Applications/World of Warcraft"
 ```
 
 Environment variables:

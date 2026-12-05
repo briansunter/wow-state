@@ -29,10 +29,12 @@ _RANK_RE = re.compile(r"^Rank\s+(\d+)$", re.IGNORECASE)
 # Retail-era or situational stats that are pure noise when zero.
 _DROP_WHEN_ZERO: frozenset[str] = frozenset({
     "leech", "avoidance", "speed", "mastery", "masteryBonus", "haste",
+    "meleeHaste", "spellHaste", "rangedHaste",
     "spellPenetration", "armorPenetration",
-    "block", "parry", "hitModifier", "spellHitModifier", "manaRegenCasting",
+    "block", "blockValue", "parry", "hitModifier", "spellHitModifier",
+    "manaRegenBase", "manaRegenCasting", "spellBonusHealing",
 })
-_DROP_WHEN_ALL_ZERO: frozenset[str] = frozenset({"versatility"})
+_DROP_WHEN_ALL_ZERO: frozenset[str] = frozenset({"versatility", "spellBonusDamage"})
 _DROP_ZERO_SUBFIELDS: frozenset[str] = frozenset({"posBuff", "negBuff", "pos", "neg", "bonus", "minus"})
 _PVP_KEEP_ZERO: frozenset[str] = frozenset({"honorableKills", "honorLevel"})
 AI_SECTIONS: tuple[str, ...] = (
@@ -88,19 +90,7 @@ def _fmt_duration(seconds: Any) -> str:
     return " ".join(parts)
 
 
-def _fmt_gold(copper: Any) -> str:
-    c = _num(copper)
-    if c is None:
-        return "n/a"
-    c = int(c)
-    sign = "-" if c < 0 else ""
-    mag = abs(c)
-    gold, rem = divmod(mag, 10000)
-    silver, coins = divmod(rem, 100)
-    return f"{sign}{mag / 10000:.4f}g ({sign}{gold}g {silver}s {coins}c)"
-
-
-def _fmt_gold_compact(copper: Any) -> str | None:
+def _fmt_gold(copper: Any) -> str | None:
     c = _num(copper)
     if c is None:
         return None
@@ -114,79 +104,94 @@ def _fmt_gold_compact(copper: Any) -> str | None:
 def _snapshot_stamp(value: Any) -> float:
     if not isinstance(value, dict):
         return -1.0
-    for field in ("dataAt", "collectedAt"):
+    for field in ("collectedAt", "dataAt"):
         stamp = _num(value.get(field))
         if stamp is not None:
             return float(stamp)
     return -1.0
 
 
-def select_character(db: dict[str, Any], character: str | None = None) -> tuple[Any, Any]:
-    """Pick a character snapshot from db['characters'] by exact/partial match or latest."""
+def _sorted_characters(db: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """Character snapshots as (key, snapshot) pairs, most recently collected first."""
     chars = db.get("characters")
-    if not isinstance(chars, dict) or not chars:
+    if not isinstance(chars, dict):
+        return []
+    pairs = [(str(k), v) for k, v in chars.items() if isinstance(v, dict)]
+    return sorted(pairs, key=lambda kv: _snapshot_stamp(kv[1]), reverse=True)
+
+
+def select_character(db: dict[str, Any], character: str | None = None) -> tuple[Any, Any]:
+    """Pick a character snapshot by exact key, name, unique substring, or the latest one."""
+    chars = dict(_sorted_characters(db))
+    if not chars:
         return None, None
 
     if character is None:
         key = db.get("lastKey")
         if not isinstance(key, str) or key not in chars:
-            key = max(chars.items(), key=lambda item: _snapshot_stamp(item[1]))[0]
-        return key, chars.get(key)
+            key = next(iter(chars))
+        return key, chars[key]
 
     if character in chars:
         return character, chars[character]
 
     needle = character.strip().lower()
-    exact_ci = [k for k in chars if isinstance(k, str) and k.lower() == needle]
-    if len(exact_ci) == 1:
-        return exact_ci[0], chars[exact_ci[0]]
 
-    # Match character name alone ("Lyra" matching "Lyra - Azeroth")
-    name_matches = []
-    for k, snap in chars.items():
-        if not isinstance(k, str):
-            continue
-        char_name = ""
-        if isinstance(snap, dict) and isinstance(snap.get("character"), dict):
-            n = snap["character"].get("name")
-            if isinstance(n, str):
-                char_name = n
-        if char_name.lower() == needle or k.split(" - ", 1)[0].strip().lower() == needle:
-            name_matches.append(k)
-    if len(name_matches) == 1:
-        return name_matches[0], chars[name_matches[0]]
+    def unique(matches: list[str]) -> tuple[str, dict[str, Any]] | None:
+        if len(matches) == 1:
+            return matches[0], chars[matches[0]]
+        if len(matches) > 1:
+            raise SVError(
+                f"Character {character!r} matched multiple snapshots: {', '.join(sorted(matches))}"
+            )
+        return None
 
-    substr = [k for k in chars if isinstance(k, str) and needle in k.lower()]
-    if len(substr) == 1:
-        return substr[0], chars[substr[0]]
-    if len(substr) > 1 or len(name_matches) > 1:
-        candidates = sorted(set(name_matches or substr))
-        raise SVError(
-            f"Character {character!r} matched multiple snapshots: {', '.join(candidates)}"
-        )
+    def char_name(key: str) -> str:
+        c = chars[key].get("character")
+        name = c.get("name") if isinstance(c, dict) else None
+        return name if isinstance(name, str) else key.split(" - ", 1)[0]
+
+    for matches in (
+        [k for k in chars if k.lower() == needle],
+        [k for k in chars if char_name(k).strip().lower() == needle],
+        [k for k in chars if needle in k.lower()],
+    ):
+        hit = unique(matches)
+        if hit:
+            return hit
     raise SVError(
-        f"Character {character!r} not found. Available: {', '.join(sorted(map(str, chars)))}"
+        f"Character {character!r} not found. Available: {', '.join(sorted(chars))}"
     )
 
 
-def _aggregate_inventory(inv: Any) -> tuple[dict[Any, int], dict[Any, str], int]:
-    totals: dict[Any, int] = {}
-    labels: dict[Any, str] = {}
+def _group_items(items: Any) -> tuple[list[dict[str, Any]], int]:
+    """Aggregate item stacks by itemID into name-sorted {itemID, name, count} rows."""
+    counts: dict[Any, int] = {}
+    names: dict[Any, str] = {}
     stacks = 0
-    for item in _entries(inv):
+    for item in _entries(items):
         if not isinstance(item, dict):
             continue
         stacks += 1
         iid = item.get("itemID")
-        if iid is None:
-            iid = "unknown"
-        count = _num(item.get("count"), 1)
-        if count is None:
-            count = 1
-        totals[iid] = totals.get(iid, 0) + int(count)
-        if iid not in labels:
-            labels[iid] = item.get("name") or ""
-    return totals, labels, stacks
+        counts[iid] = counts.get(iid, 0) + int(_num(item.get("count"), 1))
+        if not names.get(iid) and isinstance(item.get("name"), str):
+            names[iid] = item["name"]
+    rows = [
+        _compact_dict({"itemID": iid, "name": names.get(iid) or "Unknown", "count": n})
+        for iid, n in counts.items()
+    ]
+    rows.sort(key=lambda r: (str(r["name"]).lower(), str(r.get("itemID", ""))))
+    return rows, stacks
+
+
+def _items_block(items: Any) -> dict[str, Any]:
+    rows, _ = _group_items(items)
+    return {
+        "totalItems": sum(r["count"] for r in rows),
+        "distinctItems": len(rows),
+        "items": rows,
+    }
 
 
 def _round_floats(obj: Any, digits: int = 2) -> Any:
@@ -250,26 +255,6 @@ def _collapse_spellbook(spells: Any) -> dict[str, list[str]]:
     return out
 
 
-def _compact_inventory(items: Any) -> list[dict[str, Any]]:
-    grouped: dict[tuple[Any, str], int] = {}
-    for item in _entries(items):
-        if not isinstance(item, dict):
-            continue
-        iid = item.get("itemID")
-        name = item.get("name") or "Unknown"
-        count = _num(item.get("count"), 1)
-        if count is None:
-            count = 1
-        key = (iid, name)
-        grouped[key] = grouped.get(key, 0) + int(count)
-    rows = [
-        _compact_dict({"itemID": iid, "name": name, "count": cnt})
-        for (iid, name), cnt in grouped.items()
-    ]
-    rows.sort(key=lambda r: (str(r.get("name", "")).lower(), _sort_key(r.get("itemID"))))
-    return rows
-
-
 def _extract_recipes_for_char(db: dict[str, Any], key: str) -> dict[str, dict[str, Any]]:
     by_char = db.get("recipesByChar")
     profs = by_char.get(key) if isinstance(by_char, dict) else None
@@ -285,6 +270,7 @@ def _extract_recipes_for_char(db: dict[str, Any], key: str) -> dict[str, dict[st
             key=str.lower,
         )
         out[str(prof_name)] = _compact_dict({
+            "capturedAt": pdata.get("capturedAtText") or _fmt_epoch(pdata.get("capturedAt")),
             "learnedCount": _num(pdata.get("learnedCount"), len(names)),
             "totalAvailable": _num(pdata.get("totalAvailable")),
             "recipes": names,
@@ -363,7 +349,7 @@ def _normalize_stats_for_ai(stats: Any) -> dict[str, Any]:
             cr = {}
             for rk, rv in v.items():
                 if isinstance(rv, dict):
-                    entry = {sk: sv for sk, sv in rv.items() if not (sk == "rating" and _is_zero_num(sv))}
+                    entry = {sk: sv for sk, sv in rv.items() if not _is_zero_num(sv)}
                     if entry:
                         cr[rk] = entry
             if cr:
@@ -380,18 +366,21 @@ def _normalize_stats_for_ai(stats: Any) -> dict[str, Any]:
     return out
 
 
+_SECTION_LOOKUP: dict[str, str] = {s.lower(): s for s in (*AI_SECTIONS, "snapshot")}
+
+
 def _parse_only_sections(only: str | None) -> list[str] | None:
     if only is None:
         return None
     parts = [p.strip() for p in only.split(",") if p.strip()]
     if not parts:
         raise SVError(f"--only requires at least one section name. Valid: {', '.join(AI_SECTIONS)}")
-    invalid = [p for p in parts if p not in AI_SECTIONS and p != "snapshot"]
+    invalid = [p for p in parts if p.lower() not in _SECTION_LOOKUP]
     if invalid:
         raise SVError(
             f"Unknown --only section(s): {', '.join(invalid)}. Valid: {', '.join(AI_SECTIONS)}"
         )
-    return parts
+    return [_SECTION_LOOKUP[p.lower()] for p in parts]
 
 
 def build_ai_snapshot(
@@ -399,6 +388,8 @@ def build_ai_snapshot(
     key: str,
     snap: dict[str, Any],
     only: list[str] | None = None,
+    *,
+    include_other_chars: bool = True,
 ) -> dict[str, Any]:
     """Build a compact, token-efficient, self-describing snapshot dict for AI consumption."""
     char = snap.get("character") if isinstance(snap.get("character"), dict) else {}
@@ -421,6 +412,17 @@ def build_ai_snapshot(
         meta["degraded"] = True
     if snap.get("partial"):
         meta["partial"] = True
+    kept = [str(s) for s in _entries(snap.get("keptFromPrevious")) if s]
+    if kept:
+        meta["keptFromPrevious"] = kept
+    diag_sum = snap.get("diagSummary") if isinstance(snap.get("diagSummary"), dict) else {}
+    failed = [str(s) for s in _entries(diag_sum.get("failedSections")) if s]
+    if failed:
+        meta["failedSections"] = failed
+    if include_other_chars:
+        others = [k for k, _ in _sorted_characters(db) if k != key]
+        if others:
+            meta["otherCharacters"] = others
     for ts_field in ("bankCapturedAt", "reagentBankCapturedAt", "warbandBankCapturedAt"):
         formatted = _fmt_epoch(snap.get(ts_field))
         if formatted:
@@ -436,7 +438,7 @@ def build_ai_snapshot(
         "xp": char.get("xp"),
         "xpMax": char.get("xpMax"),
         "restedXP": char.get("restedXP"),
-        "gold": _fmt_gold_compact(char.get("money")),
+        "gold": _fmt_gold(char.get("money")),
         "goldCopper": _num(char.get("money")),
         "bindLocation": char.get("bindLocation"),
         "guild": char.get("guild"),
@@ -494,17 +496,12 @@ def build_ai_snapshot(
             "durabilityMax": item.get("durabilityMax"),
         }))
 
-    inv_items = _compact_inventory(snap.get("inventory"))
     bags_out = [
         _compact_dict({"bagID": bag.get("bagID"), "name": bag.get("name"), "itemID": bag.get("itemID")})
         for bag in _entries(snap.get("equippedBags"))
         if isinstance(bag, dict)
     ]
-    inv_out: dict[str, Any] = {
-        "totalItems": sum(int(i["count"]) for i in inv_items),
-        "distinctItems": len(inv_items),
-        "items": inv_items,
-    }
+    inv_out = _items_block(snap.get("inventory")) if snap.get("inventory") is not None else {}
     if bags_out:
         inv_out["bags"] = bags_out
 
@@ -540,14 +537,21 @@ def build_ai_snapshot(
         "activeCount": len(quests_active),
         "incompleteCount": incomplete_count,
         "completedCount": _num(snap.get("questsCompletedCount")),
-    })
+    }) if snap.get("questLog") is not None or snap.get("questsCompletedCount") is not None else {}
 
-    # Item names may be uncached in-game when the action bar is scanned; fall back to carried items.
+    # Item/spell names may be uncached when the action bar is scanned; fall back to snapshot tables.
     item_names: dict[Any, str] = {}
     for src in ("equipment", "inventory", "bank", "reagentBank", "warbandBank"):
         for it in _entries(snap.get(src)):
             if isinstance(it, dict) and it.get("itemID") is not None and it.get("name"):
                 item_names.setdefault(it["itemID"], it["name"])
+    spell_names: dict[Any, str] = {}
+    known_spells = snap.get("knownSpellIDs")
+    if isinstance(known_spells, dict):
+        for sid, sname in known_spells.items():
+            if isinstance(sname, str) and sname:
+                spell_names[sid] = sname
+                spell_names[str(sid)] = sname
     actions_out = []
     for act in _entries(snap.get("actionBars")):
         if not isinstance(act, dict):
@@ -556,6 +560,8 @@ def build_ai_snapshot(
         aname = act.get("name")
         if not aname and act.get("type") == "item":
             aname = item_names.get(aid)
+        elif not aname and act.get("type") == "spell":
+            aname = spell_names.get(aid) or spell_names.get(str(aid))
         actions_out.append(_compact_dict({
             "slot": act.get("slot"),
             "type": act.get("type"),
@@ -622,23 +628,20 @@ def build_ai_snapshot(
         result["talents"] = talents_out
     if eq_out:
         result["equipment"] = eq_out
-    result["inventory"] = inv_out
+    if inv_out:
+        result["inventory"] = inv_out
 
     for bank_key in ("bank", "reagentBank", "warbandBank"):
         if snap.get(bank_key) is not None:
-            b_items = _compact_inventory(snap.get(bank_key))
-            result[bank_key] = {
-                "totalItems": sum(int(i["count"]) for i in b_items),
-                "distinctItems": len(b_items),
-                "items": b_items,
-            }
+            result[bank_key] = _items_block(snap.get(bank_key))
 
     if skills_out:
         result["skills"] = skills_out
     recipes_out = _extract_recipes_for_char(db, key)
     if recipes_out:
         result["recipes"] = recipes_out
-    result["quests"] = quests_out
+    if quests_out:
+        result["quests"] = quests_out
     spellbook_out = _collapse_spellbook(snap.get("spellbook"))
     if spellbook_out:
         result["spellbook"] = spellbook_out
@@ -672,8 +675,23 @@ def build_ai_snapshot(
         if not isinstance(val, dict) or not val:
             continue
         val = normalize_arrays(_round_floats(val, 2))
+        if not isinstance(val, dict):
+            continue
         if extra == "pvp":
             val = {k: v for k, v in val.items() if k in _PVP_KEEP_ZERO or not _is_zero_num(v)}
+        elif extra == "endgame":
+            mp = val.get("mythicPlus")
+            if isinstance(mp, dict):
+                has_mp = (
+                    ((_num(mp.get("overallScore"), 0) or 0) > 0)
+                    or bool(mp.get("keystone"))
+                    or ((_num(mp.get("weeklyRuns"), 0) or 0) > 0)
+                )
+                if not has_mp:
+                    val.pop("mythicPlus", None)
+            gv = val.get("greatVault")
+            if isinstance(gv, dict) and not gv.get("activities") and gv.get("hasAvailableRewards") is not True:
+                val.pop("greatVault", None)
         elif extra == "pet":
             if _is_zero_num(val.get("loyaltyRate")):
                 val.pop("loyaltyRate", None)
@@ -713,14 +731,11 @@ def _buff_names(buffs: Any) -> list[str]:
 
 
 def format_character_list(db: dict[str, Any], path: str) -> str:
-    chars = db.get("characters")
-    if not isinstance(chars, dict) or not chars:
+    ordered = _sorted_characters(db)
+    if not ordered:
         return f"No character snapshots recorded in {path}."
     lines = [f"Characters in {path}:"]
-    ordered = sorted(chars.items(), key=lambda item: _snapshot_stamp(item[1]), reverse=True)
     for key, snap in ordered:
-        if not isinstance(snap, dict):
-            continue
         char = snap.get("character") if isinstance(snap.get("character"), dict) else {}
         loc = snap.get("location") if isinstance(snap.get("location"), dict) else {}
         lvl = char.get("level", "?")
@@ -855,7 +870,7 @@ def format_summary(
     if loc.get("x") is not None and loc.get("y") is not None:
         coords = f" @ {loc['x']}, {loc['y']}%"
     lines.append(f"Location    : {zone}{coords}")
-    lines.append(f"Gold        : {_fmt_gold(char.get('money'))}")
+    lines.append(f"Gold        : {_fmt_gold(char.get('money')) or 'n/a'}")
     lines.append(
         f"Playtime    : total {_fmt_duration(playtime.get('totalSec'))}"
         f" | this level {_fmt_duration(playtime.get('levelSec'))}"
@@ -881,16 +896,13 @@ def format_summary(
     for title in incomplete:
         lines.append(f"  - {title}")
 
-    totals, labels, stacks = _aggregate_inventory(snap.get("inventory"))
-    total_items = sum(totals.values())
+    inv_rows, stacks = _group_items(snap.get("inventory"))
     lines.append(
-        f"Inventory   : {stacks} stacks -> {len(totals)} distinct itemIDs, "
-        f"{total_items} items total"
+        f"Inventory   : {stacks} stacks -> {len(inv_rows)} distinct itemIDs, "
+        f"{sum(r['count'] for r in inv_rows)} items total"
     )
-    for iid in sorted(totals, key=_sort_key):
-        label = labels.get(iid)
-        suffix = f' "{label}"' if label else ""
-        lines.append(f"  - {iid}{suffix} x{totals[iid]}")
+    for row in inv_rows:
+        lines.append(f"  - {row.get('itemID', '?')} \"{row['name']}\" x{row['count']}")
 
     for sec_key, sec_label in (
         ("bank", "Bank        "),
@@ -898,11 +910,10 @@ def format_summary(
         ("warbandBank", "Warband bank"),
     ):
         if snap.get(sec_key) is not None:
-            b_totals, _, b_stacks = _aggregate_inventory(snap.get(sec_key))
-            b_total = sum(b_totals.values())
+            b_rows, b_stacks = _group_items(snap.get(sec_key))
             lines.append(
-                f"{sec_label}: {b_stacks} stacks -> {len(b_totals)} distinct itemIDs, "
-                f"{b_total} items total"
+                f"{sec_label}: {b_stacks} stacks -> {len(b_rows)} distinct itemIDs, "
+                f"{sum(r['count'] for r in b_rows)} items total"
             )
 
     eq_items = [x for x in _entries(snap.get("equipment")) if isinstance(x, dict)]
@@ -946,9 +957,8 @@ def format_summary(
     reps = [x for x in _entries(snap.get("reputations")) if isinstance(x, dict)]
     lines.append(f"Reputations : {len(reps)}")
     for r in reps:
-        lines.append(
-            f"  - {r.get('name', '?')} standing {r.get('standing', '?')} ({r.get('value', '?')})"
-        )
+        standing = r.get("standingName") or r.get("standing", "?")
+        lines.append(f"  - {r.get('name', '?')}: {standing} ({r.get('value', '?')})")
 
     pvp = snap.get("pvp") if isinstance(snap.get("pvp"), dict) else {}
     pvp_parts = []
@@ -1056,7 +1066,11 @@ def _dump_json(payload: Any, indent: int, arrays: bool) -> str:
     )
 
 
-def main(argv: list[str] | None = None) -> int:
+_DB_SECTIONS: tuple[str, ...] = ("debug", "recipesByChar", "session", "playtimeByChar")
+_NO_SNAPSHOT_HINT = "Log in, then /reload or log out so WoW writes the snapshot to disk."
+
+
+def _build_parser() -> argparse.ArgumentParser:
     epilog = (
         "Valid --only sections:\n"
         f"  {', '.join(AI_SECTIONS)}\n\n"
@@ -1066,7 +1080,7 @@ def main(argv: list[str] | None = None) -> int:
         "  wow-state --character Lyra --indent 2\n"
         "  wow-state --summary                      # human-readable digest\n"
         "  wow-state --list                         # list characters in SavedVariables\n"
-        "  wow-state --section equipment            # raw section as JSON array\n"
+        "  wow-state --section equipment            # raw section as JSON\n"
         "  wow-state --raw                          # full parsed SavedVariables JSON"
     )
     ap = argparse.ArgumentParser(
@@ -1075,159 +1089,111 @@ def main(argv: list[str] | None = None) -> int:
         epilog=epilog,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    ap.add_argument(
-        "-V", "--version", action="version", version=f"%(prog)s {__version__}",
-    )
+    ap.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     ap.add_argument(
         "path", nargs="?", default=None,
-        help="SavedVariables .lua file (optional; auto-discovers if omitted)",
+        help="WoWState.lua file or a WoW/SavedVariables folder (auto-discovers if omitted)",
     )
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--summary", action="store_true", help="print a human-readable text digest")
+    mode.add_argument("--list", action="store_true", help="list characters in the SavedVariables file")
+    mode.add_argument(
+        "--section", default=None,
+        help="print one raw snapshot section (or 'recipes' / 'debug') as JSON",
+    )
+    mode.add_argument("--raw", action="store_true", help="dump the entire parsed SavedVariables file as JSON")
+    mode.add_argument("--discover", action="store_true", help="list discovered WoWState.lua files and exit")
+    mode.add_argument("--ai", action="store_true", help=argparse.SUPPRESS)  # legacy alias of the default
     ap.add_argument(
         "--only", default=None,
-        help="comma-separated sections to include in AI JSON, e.g. character,stats,equipment",
+        help="comma-separated sections for the default JSON output, e.g. character,stats,equipment",
     )
-    ap.add_argument(
-        "--ai", action="store_true",
-        help="explicitly request compact AI JSON (now the default output mode)",
-    )
-    ap.add_argument(
-        "--summary", action="store_true",
-        help="print a compact human-readable text digest",
-    )
-    ap.add_argument(
-        "--list", action="store_true",
-        help="list characters present in the SavedVariables file",
-    )
-    ap.add_argument(
-        "--character", default=None,
-        help="select a specific character (full key 'Name - Realm' or name)",
-    )
-    ap.add_argument(
-        "--all", action="store_true",
-        help="include every character in the file",
-    )
-    ap.add_argument(
-        "--section", default=None,
-        help="print a raw section of the selected snapshot (or 'debug' / 'recipesByChar') as JSON",
-    )
-    ap.add_argument(
-        "--raw", action="store_true",
-        help="dump the entire raw parsed SavedVariables file as JSON",
-    )
-    ap.add_argument(
-        "--arrays", action="store_true", default=None,
-        help="normalize contiguous 1-based Lua tables into JSON arrays (default for --section)",
-    )
+    ap.add_argument("--character", default=None, help="character key ('Name - Realm') or name")
+    ap.add_argument("--all", action="store_true", help="include every character (JSON and --summary)")
     ap.add_argument(
         "--no-arrays", dest="arrays", action="store_false",
-        help="preserve raw 1-based Lua integer keys when using --section or --raw",
+        help="keep raw 1-based Lua integer keys instead of JSON arrays (--section/--raw)",
     )
-    ap.add_argument(
-        "--discover", action="store_true",
-        help="list discovered WoWState SavedVariables files and exit",
-    )
+    ap.add_argument("--arrays", dest="arrays", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument(
         "--indent", type=int, default=None,
-        help="JSON indentation (default: 0 for AI JSON, 2 for --section/--raw)",
+        help="JSON indentation (default: compact for AI JSON, 2 for --section/--raw)",
     )
+    ap.set_defaults(arrays=True)
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = _build_parser()
     args = ap.parse_args(argv)
+    if args.only is not None and (args.summary or args.list or args.section or args.raw or args.discover):
+        ap.error("--only applies only to the default JSON output")
 
     try:
         if args.discover:
             files = discover_sv_files()
             if not files:
-                print("No WoWState SavedVariables files discovered.")
-                return 1
-            for f in files:
-                print(str(f))
+                raise SVError("No WoWState SavedVariables files discovered. Set WOW_DIR or WOW_STATE_SV.")
+            print("\n".join(map(str, files)))
             return 0
 
+        only_sections = _parse_only_sections(args.only)
         sv_path = resolve_sv_path(args.path)
         doc = read_sv(sv_path)
+
+        if args.raw:
+            print(_dump_json(doc, 2 if args.indent is None else args.indent, args.arrays))
+            return 0
+
         db_name, db = find_db_table(doc)
+        if db is None:
+            raise SVError(f"No WoWStateDB table found in {sv_path}.")
 
         if args.list:
-            if db is None:
-                print(f"No WoWStateDB table found in {sv_path}.")
-                return 1
             print(format_character_list(db, str(sv_path)))
             return 0
 
-        if args.raw:
-            indent = args.indent if args.indent is not None else 2
-            use_arrays = bool(args.arrays)
-            if db is None:
-                print(
-                    f"Warning: no WoWStateDB table in {sv_path}; showing all parsed globals.",
-                    file=sys.stderr,
-                )
-            print(_dump_json(doc, indent, use_arrays))
-            return 0
-
         if args.section:
-            if db is None:
-                raise SVError(f"No WoWStateDB table found in {sv_path}.")
-            indent = args.indent if args.indent is not None else 2
-            use_arrays = True if args.arrays is None else bool(args.arrays)
-            if args.section in ("debug", "recipesByChar", "session", "playtimeByChar") and args.section in db:
-                print(_dump_json(db[args.section], indent, use_arrays))
+            indent = 2 if args.indent is None else args.indent
+            if args.section in _DB_SECTIONS and args.section in db:
+                print(_dump_json(db[args.section], indent, args.arrays))
                 return 0
             key, snap = select_character(db, args.character)
+            if args.section == "recipes":
+                by_char = db.get("recipesByChar")
+                print(_dump_json(by_char.get(key, {}) if isinstance(by_char, dict) else {}, indent, args.arrays))
+                return 0
             if not isinstance(snap, dict):
-                raise SVError(f"No character snapshot found in {sv_path}.")
+                raise SVError(f"No character snapshot in {sv_path} yet. {_NO_SNAPSHOT_HINT}")
             if args.section not in snap:
                 available = ", ".join(sorted(map(str, snap.keys())))
-                raise SVError(
-                    f"Section {args.section!r} not in snapshot for {key}. Available: {available}"
-                )
-            print(_dump_json(snap[args.section], indent, use_arrays))
+                raise SVError(f"Section {args.section!r} not in snapshot for {key}. Available: {available}")
+            print(_dump_json(snap[args.section], indent, args.arrays))
             return 0
+
+        if args.all:
+            chars = _sorted_characters(db)
+        else:
+            key, snap = select_character(db, args.character)
+            chars = [(str(key), snap)] if isinstance(snap, dict) else []
+        if not chars:
+            raise SVError(f"No character snapshot in {sv_path} yet. {_NO_SNAPSHOT_HINT}")
 
         if args.summary:
-            if db is None:
-                print(f"No WoWStateDB table found in {sv_path}; nothing to summarize.")
-                return 1
-            if args.all:
-                chars = db.get("characters")
-                if not isinstance(chars, dict) or not chars:
-                    print(f"WoWStateDB found in {sv_path}, but no character snapshot has been written yet.")
-                    return 0
-                blocks = [
-                    format_summary(db, str(sv_path), str(k), v, db_name=db_name or "WoWStateDB")
-                    for k, v in sorted(chars.items(), key=lambda item: _snapshot_stamp(item[1]), reverse=True)
-                    if isinstance(v, dict)
-                ]
-                print("\n\n".join(blocks))
-                return 0
-            key, snap = select_character(db, args.character)
-            if not isinstance(snap, dict):
-                print(f"{db_name} found in {sv_path}, but no character snapshot has been written yet.")
-                print("Snapshots are saved on logout or /reload in-game; log in once and try again.")
-                return 0
-            print(format_summary(db, str(sv_path), str(key), snap, db_name=db_name or "WoWStateDB"))
+            print("\n\n".join(
+                format_summary(db, str(sv_path), k, v, db_name=db_name or "WoWStateDB") for k, v in chars
+            ))
             return 0
 
-        # Default mode: compact AI-ready JSON digest
-        if db is None:
-            raise SVError(f"No WoWStateDB table found in {sv_path}.")
-        indent = args.indent if args.indent is not None else 0
-        only_sections = _parse_only_sections(args.only)
+        indent = 0 if args.indent is None else args.indent
         if args.all:
-            chars = db.get("characters")
-            if not isinstance(chars, dict) or not chars:
-                print(_dump_json({}, indent, False))
-                return 0
-            payload = {
-                str(k): build_ai_snapshot(db, str(k), v, only=only_sections)
-                for k, v in sorted(chars.items(), key=lambda item: _snapshot_stamp(item[1]), reverse=True)
-                if isinstance(v, dict)
+            payload: Any = {
+                k: build_ai_snapshot(db, k, v, only=only_sections, include_other_chars=False)
+                for k, v in chars
             }
-            print(_dump_json(payload, indent, False))
-            return 0
-        key, snap = select_character(db, args.character)
-        if not isinstance(snap, dict):
-            raise SVError(f"No character snapshot found in {sv_path}.")
-        print(_dump_json(build_ai_snapshot(db, str(key), snap, only=only_sections), indent, False))
+        else:
+            payload = build_ai_snapshot(db, chars[0][0], chars[0][1], only=only_sections)
+        print(_dump_json(payload, indent, False))
         return 0
     except SVError as exc:
         print(f"wow-state: {exc}", file=sys.stderr)

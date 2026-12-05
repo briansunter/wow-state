@@ -1,10 +1,10 @@
--- WoWState v1.1.0: full character state snapshot into SavedVariables (WoWStateDB).
+-- WoWState v1.1.1: full character state snapshot into SavedVariables (WoWStateDB).
 --
 -- Design goals:
 --   * Self-healing collects: a failed, skipped, or erroring collect never
 --     wedges later ones; attempts and failures are recorded in DB.debug.
 --   * Load-stamped: DB.debug.loads and loadHistory are incremented at file scope
---     so a skipped load is distinguishable from a failing collect.
+--     and re-synchronized via syncDB()/ADDON_LOADED once SavedVariables load.
 --   * Keep-last-good merge: a torn-down (logout) or not-ready (login) collect
 --     never overwrites a populated snapshot with empty/zeroed sections.
 --   * Multi-flavor API support: guards modern C_* namespaces (Retail, Classic
@@ -12,41 +12,59 @@
 --     and filters restricted/secret client values safely inside pcall/xpcall.
 
 local ADDON_NAME = "WoWState"
-local ADDON_VERSION = "1.1.0"
+local ADDON_VERSION = "1.1.1"
 
-WoWStateDB = WoWStateDB or {}
-local DB = WoWStateDB
+local DB = nil
+local loadStampedFor = nil
+local loadAt = time()
+local loadAtText = date("%Y-%m-%d %H:%M:%S", loadAt)
+local handlerInstalled = false
+local regOK, regTotal, regFailed = 0, 0, {}
+local regAt, regAtText = nil, nil
 
-DB.version = 1
-DB.addonVersion = ADDON_VERSION
-DB.characters = DB.characters or {}
-DB.debug = DB.debug or {}
-DB.playtimeByChar = DB.playtimeByChar or {}
-DB.recipesByChar = DB.recipesByChar or {}
+-- WoW executes addon files at file scope before loading SavedVariables/WoWState.lua
+-- into _G.WoWStateDB; syncDB() rebinds DB if WoW swaps the global table on load.
+local function syncDB()
+  if type(WoWStateDB) ~= "table" then WoWStateDB = {} end
+  if DB ~= WoWStateDB then DB = WoWStateDB end
+  DB.version = 1
+  DB.addonVersion = ADDON_VERSION
+  if type(DB.characters) ~= "table" then DB.characters = {} end
+  if type(DB.debug) ~= "table" then DB.debug = {} end
+  if type(DB.playtimeByChar) ~= "table" then DB.playtimeByChar = {} end
+  if type(DB.recipesByChar) ~= "table" then DB.recipesByChar = {} end
 
--- --------------------------------------------------------------------------- --
--- Load stamp (must run first so the SV proves the addon file executed)
--- --------------------------------------------------------------------------- --
-DB.debug.loads = (tonumber(DB.debug.loads) or 0) + 1
-DB.debug.lastLoadAt = time()
-DB.debug.lastLoadAtText = date("%Y-%m-%d %H:%M:%S", DB.debug.lastLoadAt)
-DB.debug.sessionActive = false
-DB.debug.handlerInstalled = false
-DB.debug.skillExpandDone = false
-DB.debug.addonVersion = ADDON_VERSION
-DB.debug.collects = tonumber(DB.debug.collects) or 0
-DB.debug.collectsFailed = tonumber(DB.debug.collectsFailed) or 0
-DB.debug.skippedReentrant = tonumber(DB.debug.skippedReentrant) or 0
-DB.debug.skippedThrottle = tonumber(DB.debug.skippedThrottle) or 0
-DB.debug.attempts = DB.debug.attempts or {}
-DB.debug.loadHistory = DB.debug.loadHistory or {}
-DB.debug.firstLoadAt = DB.debug.firstLoadAt or DB.debug.lastLoadAt
-
-do
-  local h = DB.debug.loadHistory
-  h[#h + 1] = { at = DB.debug.lastLoadAt, text = DB.debug.lastLoadAtText }
-  while #h > 12 do table.remove(h, 1) end
+  if loadStampedFor ~= DB then
+    loadStampedFor = DB
+    DB.debug.loads = (tonumber(DB.debug.loads) or 0) + 1
+    DB.debug.lastLoadAt = loadAt
+    DB.debug.lastLoadAtText = loadAtText
+    DB.debug.firstLoadAt = DB.debug.firstLoadAt or loadAt
+    DB.debug.sessionActive = false
+    DB.debug.skillExpandDone = false
+    DB.debug.addonVersion = ADDON_VERSION
+    DB.debug.collects = tonumber(DB.debug.collects) or 0
+    DB.debug.collectsFailed = tonumber(DB.debug.collectsFailed) or 0
+    DB.debug.skippedReentrant = tonumber(DB.debug.skippedReentrant) or 0
+    DB.debug.skippedThrottle = tonumber(DB.debug.skippedThrottle) or 0
+    if type(DB.debug.attempts) ~= "table" then DB.debug.attempts = {} end
+    if type(DB.debug.loadHistory) ~= "table" then DB.debug.loadHistory = {} end
+    local h = DB.debug.loadHistory
+    h[#h + 1] = { at = loadAt, text = loadAtText }
+    while #h > 12 do table.remove(h, 1) end
+    DB.debug.handlerInstalled = handlerInstalled
+    if regTotal > 0 then
+      DB.debug.registered = regOK
+      DB.debug.registeredTotal = regTotal
+      DB.debug.failed = regFailed
+      DB.debug.registrationAt = regAt
+      DB.debug.registrationAtText = regAtText
+    end
+  end
+  return DB
 end
+
+syncDB()
 
 local bankOpen = false
 local skillExpandDone = false
@@ -55,6 +73,8 @@ local lastCollectWall = 0
 local ticker = nil
 local recipeTimerArmed = false
 local timersArmed = false
+local trailingArmed = false
+local pendingAfterCombat = false
 
 -- --------------------------------------------------------------------------- --
 -- Helpers
@@ -1443,20 +1463,42 @@ local function collectMacros(t)
       end
     end
     if na and na > 0 then grab(1, na) end
-    if nc and nc > 0 then grab(121, 120 + nc) end
+    -- Character macros start after the account slots (120 on modern clients, 36 on old ones).
+    local accountSlots = (type(_G) == "table" and plainNumber(_G.MAX_ACCOUNT_MACROS)) or 120
+    if nc and nc > 0 then grab(accountSlots + 1, accountSlots + nc) end
   end
   t.macros = list
 end
 
 local function collectCollections(t)
   local col = {}
-  if type(C_MountJournal) == "table" and type(C_MountJournal.GetNumDisplayedMounts) == "function" then
-    local n = num(C_MountJournal.GetNumDisplayedMounts)
+  local MJ = C_MountJournal
+  if type(MJ) == "table" and type(MJ.GetMountIDs) == "function" and type(MJ.GetMountInfoByID) == "function" then
+    -- Owned mounts regardless of the Mount Journal's search box / filters.
+    local ids = safe(MJ.GetMountIDs)
+    if type(ids) == "table" then
+      local names, n = {}, 0
+      for _, id in ipairs(ids) do
+        local name, _, _, _, _, _, _, _, _, _, isCollected = safe(MJ.GetMountInfoByID, id)
+        if readable(isCollected) == true then
+          n = n + 1
+          name = nonEmptyString(name)
+          if name then names[#names + 1] = name end
+        end
+      end
+      col.mountCount = n
+      if n > 0 and n <= 400 then
+        table.sort(names)
+        col.mounts = names
+      end
+    end
+  elseif type(MJ) == "table" and type(MJ.GetNumDisplayedMounts) == "function" then
+    local n = num(MJ.GetNumDisplayedMounts)
     col.mountCount = n
     if n and n > 0 and n <= 400 then
       local names = {}
       for i = 1, n do
-        local name = readable(safe(C_MountJournal.GetDisplayedMountInfo, i))
+        local name = readable(safe(MJ.GetDisplayedMountInfo, i))
         if name then names[#names + 1] = name end
       end
       col.mounts = names
@@ -1765,6 +1807,7 @@ local function currentProfession()
         diag.base = true
         local name = nonEmptyString(info.professionName) or nonEmptyString(info.name) or nonEmptyString(info.displayName)
         local id = numOr(info.professionID) or numOr(info.skillLineID) or numOr(info.skillLine)
+        if id and id <= 0 then id = nil end
         if name or id then return name, id, diag end
       else
         diag.base = "nil"
@@ -1772,7 +1815,7 @@ local function currentProfession()
     end
     if type(T.GetProfessionByInventorySlot) == "function" then
       local p = num(T.GetProfessionByInventorySlot, 0)
-      if p then return nil, p, diag end
+      if p and p > 0 then return nil, p, diag end
     end
   end
   if type(GetTradeSkillLine) == "function" then
@@ -1789,6 +1832,7 @@ local function saveProfessionRecipes(key, entry)
 end
 
 local function captureRecipes(reason)
+  syncDB()
   local result = { at = time(), atText = date("%Y-%m-%d %H:%M:%S"), reason = reason, ok = false, count = 0 }
   local ok, err = pcall(function()
     local T = C_TradeSkillUI
@@ -2148,16 +2192,37 @@ local function CollectImpl(reason, opts)
   return t, badSections, okSections
 end
 
-local function Collect(reason, opts)
+local Collect -- forward declaration: trailing collects call back into Collect
+
+local function scheduleTrailingCollect(reason, delay)
+  if trailingArmed or type(C_Timer) ~= "table" or type(C_Timer.After) ~= "function" then return end
+  trailingArmed = true
+  pcall(C_Timer.After, delay, function()
+    trailingArmed = false
+    pcall(Collect, reason .. "-trailing", { keep = true })
+  end)
+end
+
+function Collect(reason, opts)
+  syncDB()
   opts = opts or {}
   if inCollect then
     DB.debug.skippedReentrant = (DB.debug.skippedReentrant or 0) + 1
+    scheduleTrailingCollect(reason or "event", 1)
+    return nil
+  end
+  -- Never scan hundreds of APIs mid-fight; PLAYER_REGEN_ENABLED catches up afterwards.
+  if not opts.allowCombat and readable(safe(InCombatLockdown)) == true then
+    pendingAfterCombat = true
+    DB.debug.skippedCombat = (DB.debug.skippedCombat or 0) + 1
     return nil
   end
   local now = time()
   local throttle = opts.throttle or 0
   if throttle > 0 and lastCollectWall > 0 and (now - lastCollectWall) < throttle then
+    -- Coalesce bursts (looting, vendoring) into one trailing collect instead of dropping them.
     DB.debug.skippedThrottle = (DB.debug.skippedThrottle or 0) + 1
+    scheduleTrailingCollect(reason or "event", throttle)
     return nil
   end
 
@@ -2268,7 +2333,7 @@ local function onLogout()
   DB.debug.lastSessionCollects = sess
   if sess == 0 then
     -- Session produced no collects yet; make one guarded attempt.
-    local okLogout, resLogout = pcall(Collect, "logout-first-collect", { keep = true })
+    local okLogout, resLogout = pcall(Collect, "logout-first-collect", { keep = true, allowCombat = true })
     DB.debug.logoutCollected = (okLogout and resLogout ~= nil) and true or false
     DB.debug.logoutCollectError = (not DB.debug.logoutCollected) and (DB.debug.lastError or "skipped") or nil
   else
@@ -2281,6 +2346,7 @@ end
 local function handleEvent(event, arg1, arg2)
   if event == "ADDON_LOADED" then
     if arg1 == ADDON_NAME then
+      syncDB()
       DB.debug.handlerInstalled = true
       DB.debug.addonLoadedAt = time()
       DB.debug.addonLoadedAtText = date("%Y-%m-%d %H:%M:%S", DB.debug.addonLoadedAt)
@@ -2315,6 +2381,13 @@ local function handleEvent(event, arg1, arg2)
     onLogout()
     return
   end
+  if event == "PLAYER_REGEN_ENABLED" then
+    if pendingAfterCombat then
+      pendingAfterCombat = false
+      pcall(Collect, "after-combat", { keep = true })
+    end
+    return
+  end
   if event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" then
     scheduleRecipeCapture(event)
     pcall(Collect, event, { keep = true, throttle = 3 })
@@ -2330,6 +2403,7 @@ end
 
 local frame = CreateFrame("Frame")
 frame:SetScript("OnEvent", function(_, event, arg1, arg2)
+  syncDB()
   local ok, err = xpcall(function() handleEvent(event, arg1, arg2) end, function(m) return tostring(m) end)
   if not ok then
     DB.debug.lastHandlerError = string.sub(tostring(err), 1, 300)
@@ -2337,6 +2411,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     DB.debug.lastHandlerErrorEvent = event
   end
 end)
+handlerInstalled = true
 DB.debug.handlerInstalled = true
 
 -- Watchdog: stamps a heartbeat every 30s and forces a collect if 180s elapsed.
@@ -2346,6 +2421,7 @@ watchdog:SetScript("OnUpdate", function(_, elapsed)
   watchdogAcc = watchdogAcc + (tonumber(elapsed) or 0)
   if watchdogAcc < 30 then return end
   watchdogAcc = 0
+  syncDB()
   local now = time()
   DB.debug.lastHeartbeatAt = now
   DB.debug.lastHeartbeatAtText = date("%Y-%m-%d %H:%M:%S", now)
@@ -2363,8 +2439,10 @@ local WOWSTATE_EVENTS = {
   "PLAYER_EQUIPMENT_CHANGED", "ZONE_CHANGED_NEW_AREA", "TIME_PLAYED_MSG",
   "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
   "CHARACTER_POINTS_CHANGED", "UPDATE_INSTANCE_INFO", "UNIT_PET", "PLAYER_TALENT_UPDATE",
+  "PLAYER_REGEN_ENABLED",
 }
-local regOK, regFailed = 0, {}
+regOK = 0
+regFailed = {}
 for _, ev in ipairs(WOWSTATE_EVENTS) do
   if pcall(frame.RegisterEvent, frame, ev) then
     regOK = regOK + 1
@@ -2372,18 +2450,22 @@ for _, ev in ipairs(WOWSTATE_EVENTS) do
     regFailed[#regFailed + 1] = ev
   end
 end
+regTotal = #WOWSTATE_EVENTS
+regAt = time()
+regAtText = date("%Y-%m-%d %H:%M:%S", regAt)
 DB.debug.registered = regOK
-DB.debug.registeredTotal = #WOWSTATE_EVENTS
+DB.debug.registeredTotal = regTotal
 DB.debug.failed = regFailed
-DB.debug.registrationAt = time()
-DB.debug.registrationAtText = date("%Y-%m-%d %H:%M:%S", DB.debug.registrationAt)
+DB.debug.registrationAt = regAt
+DB.debug.registrationAtText = regAtText
 
 SLASH_WOWSTATE1 = "/wowstate"
 SLASH_WOWSTATE2 = "/wstate"
 SlashCmdList["WOWSTATE"] = function(msg)
+  syncDB()
   local cmd = string.lower(string.match(tostring(msg or ""), "^%s*(.-)%s*$") or "")
   if cmd == "help" then
-    print("|cff66ccffWoWState|r commands: /wowstate (or /wstate) [collect|status|help]")
+    print("|cff66ccffWoWState|r commands: /wowstate (or /wstate) [save|collect|status|help] (default: save to disk)")
     return
   end
   if cmd == "status" then
@@ -2399,9 +2481,24 @@ SlashCmdList["WOWSTATE"] = function(msg)
     ))
     return
   end
-  local t = Collect("slash", { keep = true })
+  local memoryOnly = (cmd == "collect")
+  local t = Collect(memoryOnly and "slash" or "slash-save", { keep = true, allowCombat = true })
   if not t then
     print("|cff66ccffWoWState|r collect did not run (re-entrant or throttled); try /wowstate again in a moment.")
+    return
+  end
+  if not memoryOnly then
+    if readable(safe(InCombatLockdown)) == true then
+      print("|cff66ccffWoWState|r snapshot refreshed in memory, but cannot reload UI in combat — run /wowstate after combat.")
+      return
+    end
+    local reloadFn = (type(C_UI) == "table" and type(C_UI.Reload) == "function" and C_UI.Reload)
+      or (type(ReloadUI) == "function" and ReloadUI)
+      or nil
+    if reloadFn and pcall(reloadFn) then
+      return
+    end
+    print("|cff66ccffWoWState|r snapshot refreshed, but UI reload is unavailable — run /reload to write to disk.")
     return
   end
   local inv = t.inventory and #t.inventory or 0
@@ -2410,7 +2507,7 @@ SlashCmdList["WOWSTATE"] = function(msg)
   local bags = t.equippedBagCount or 0
   local done = t.questsCompletedCount or 0
   print(string.format(
-    "|cff66ccffWoWState|r snapshot refreshed: level %s, %d items, %d quests, %d skills, %d bags, %d completed quests%s. (SavedVariables flush on /reload or logout.)",
+    "|cff66ccffWoWState|r snapshot refreshed: level %s, %d items, %d quests, %d skills, %d bags, %d completed quests%s. (Run /wowstate or /reload to write to disk.)",
     tostring(t.character and t.character.level), inv, q, sk, bags, done,
     t.degraded and " [DEGRADED - kept last good]" or ""
   ))

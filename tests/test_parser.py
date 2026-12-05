@@ -114,6 +114,21 @@ def test_parse_special_floats_and_sanitize() -> None:
     json.dumps(clean, allow_nan=False)
 
 
+def test_parse_windows_crt_non_finite_spellings() -> None:
+    src = "WoWStateDB = { a = -nan(ind), b = nan(snan), c = 1.#INF, d = -1.#INF, e = -1.#IND, f = 2 }"
+    db = LuaTableParser(src).parse_document()["WoWStateDB"]
+    assert math.isnan(db["a"]) and math.isnan(db["b"]) and math.isnan(db["e"])
+    assert db["c"] == math.inf and db["d"] == -math.inf
+    assert db["f"] == 2
+
+
+def test_table_keys_must_be_hashable_scalars() -> None:
+    with pytest.raises(LuaSyntaxError, match="table keys"):
+        LuaTableParser("WoWStateDB = { [{}] = 1 }").parse_document()
+    with pytest.raises(LuaSyntaxError, match="table keys"):
+        LuaTableParser("WoWStateDB = { [nil] = 1 }").parse_document()
+
+
 def test_strip_bootstrap_markers() -> None:
     wow_carrier = "\ufeffWoWStateDB = { ok = true }\n\n-- WOWSTATE_BOOTSTRAP_V1\npcall(function() end)\n"
     assert strip_bootstrap(wow_carrier).strip() == "WoWStateDB = { ok = true }"

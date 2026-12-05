@@ -159,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
         source = resolve_sv_path(args.source)
         dest = Path(args.dest).expanduser()
         return archive_snapshot(source, dest, prefix=args.prefix, arrays=args.arrays)
-    except (OSError, SVError, ValueError) as exc:
+    except (OSError, SVError, ValueError, RecursionError) as exc:
         print(f"wow-state-archive: {exc}", file=sys.stderr, flush=True)
         return 1
 

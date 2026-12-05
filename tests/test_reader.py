@@ -17,10 +17,10 @@ SAMPLE_SV = FIXTURES / "wowstate_sample.lua"
 
 
 def test_fmt_gold_positive_zero_and_negative() -> None:
-    assert _fmt_gold(8834) == "0.8834g (0g 88s 34c)"
-    assert _fmt_gold(0) == "0.0000g (0g 0s 0c)"
-    assert _fmt_gold(-12345) == "-1.2345g (-1g 23s 45c)"
-    assert _fmt_gold(None) == "n/a"
+    assert _fmt_gold(8834) == "0g 88s 34c"
+    assert _fmt_gold(0) == "0g 0s 0c"
+    assert _fmt_gold(-12345) == "-1g 23s 45c"
+    assert _fmt_gold(None) is None
 
 
 def test_cli_summary_sample(capsys: pytest.CaptureFixture[str]) -> None:
@@ -82,9 +82,46 @@ def test_cli_list_section_and_arrays(capsys: pytest.CaptureFixture[str]) -> None
     assert pet["name"] == "Water Elemental"
     assert pet["attackPower"] == 50
 
+    assert main(["--section", "recipes", str(SAMPLE_SV)]) == 0
+    recipes = json.loads(capsys.readouterr().out)
+    assert "Tailoring" in recipes
+    assert recipes["Tailoring"]["learnedCount"] == 3
+
     assert main(["--raw", str(SAMPLE_SV)]) == 0
     raw_doc = json.loads(capsys.readouterr().out)
     assert "WoWStateDB" in raw_doc and "debug" in raw_doc["WoWStateDB"]
+    # --raw normalizes Lua sequences to JSON arrays by default, like --section
+    assert isinstance(raw_doc["WoWStateDB"]["characters"]["Lyra - Azeroth"]["skills"], list)
+
+
+def test_cli_mode_conflicts_and_case_insensitive_only(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        main(["--summary", "--raw", str(SAMPLE_SV)])
+    with pytest.raises(SystemExit):
+        main(["--summary", "--only", "stats", str(SAMPLE_SV)])
+    capsys.readouterr()
+
+    assert main(["--only", "ActionBars, STATS", str(SAMPLE_SV)]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert set(data) == {"snapshot", "actionBars", "stats"}
+
+
+def test_cli_accepts_directory_and_reports_empty_db(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    sv_dir = tmp_path / "World of Warcraft" / "_retail_" / "WTF" / "Account" / "ACCT" / "SavedVariables"
+    sv_dir.mkdir(parents=True)
+    (sv_dir / "WoWState.lua").write_text(SAMPLE_SV.read_text(encoding="utf-8"), encoding="utf-8")
+    for folder in (sv_dir, sv_dir.parent, sv_dir.parent.parent, tmp_path / "World of Warcraft"):
+        assert main(["--only", "character", str(folder)]) == 0
+        assert json.loads(capsys.readouterr().out)["character"]["name"] == "Lyra"
+
+    assert main([str(tmp_path / "nothing-here")]) == 1
+    assert "not found" in capsys.readouterr().err
+
+    empty = tmp_path / "empty.lua"
+    empty.write_text("WoWStateDB = { characters = {} }", encoding="utf-8")
+    for args in ([str(empty)], ["--summary", str(empty)], ["--all", str(empty)]):
+        assert main(args) == 1
+        assert "No character snapshot" in capsys.readouterr().err
 
 
 def test_cli_ai_output(capsys: pytest.CaptureFixture[str]) -> None:
@@ -120,6 +157,7 @@ def test_cli_ai_output(capsys: pytest.CaptureFixture[str]) -> None:
     assert "Frost" in data["spellbook"]
     assert data["recipes"]["Tailoring"]["learnedCount"] == 3
     assert data["recipes"]["Tailoring"]["totalAvailable"] == 4
+    assert isinstance(data["recipes"]["Tailoring"]["capturedAt"], str)
     assert len(data["recipes"]["Tailoring"]["recipes"]) == 3
     assert len(data["reputations"]) == 3
     assert data["reputations"][0]["standing"] == "Friendly"
@@ -153,11 +191,23 @@ def test_ai_snapshot_drops_noise() -> None:
 
     snap = {
         "client": {"version": "1.60.1", "interface": 16001},
-        "character": {"name": "Bee", "classFile": "MAGE"},
+        "degraded": True,
+        "partial": True,
+        "keptFromPrevious": {1: "equipment"},
+        "diagSummary": {"failedSections": {1: "pet"}},
+        "character": {"name": "Aria", "classFile": "MAGE"},
         "location": {"zone": "Stormwind City", "continent": "Eastern Kingdoms"},
         "stats": {
-            "haste": 0, "leech": 0, "manaRegenCasting": 0.001, "meleeHaste": 17.333,
+            "haste": 0, "leech": 0, "manaRegenCasting": 0.001, "manaRegenBase": 0,
+            "blockValue": 0, "spellBonusHealing": 0, "spellHaste": 0, "rangedHaste": 0,
+            "meleeHaste": 17.333,
             "versatility": {"damageDone": 0, "damageTaken": 0, "rating": 0},
+            "spellBonusDamage": {"holy": 0, "fire": 0, "frost": 0},
+            "combatRatings": {
+                "hasteMelee": {"rating": 0, "bonus": 0},
+                "critSpell": {"rating": 0, "bonus": 0.001},
+                "hitSpell": {"rating": 12, "bonus": 1.0},
+            },
             "expertise": {"mainHand": 0, "offHand": 0, "ranged": 0},
             "attributes": {"intellect": {"base": 89, "effective": 89}, "strength": {"base": 24, "effective": 24}},
         },
@@ -165,24 +215,46 @@ def test_ai_snapshot_drops_noise() -> None:
         "currencies": {1: {"name": "Honor", "quantity": 500, "maxQuantity": 0}},
         "macros": {1: {"index": 1, "name": "Poly", "body": "/cast Polymorph"}},
         "inventory": {1: {"itemID": 159, "name": "Refreshing Spring Water", "count": 3}},
-        "actionBars": {1: {"slot": 11, "type": "item", "id": 159}},
+        "knownSpellIDs": {116: "Frostbolt"},
+        "actionBars": {
+            1: {"slot": 1, "type": "spell", "id": 116},
+            2: {"slot": 11, "type": "item", "id": 159},
+        },
         "questLog": {1: {"title": "A", "complete": True}, 2: {"title": "B", "complete": False}},
         "pvp": {"honorableKills": 6, "sessionHK": 0, "yesterdayDK": 0},
+        "endgame": {
+            "greatVault": {"hasAvailableRewards": False},
+            "mythicPlus": {"overallScore": 0, "weeklyRuns": 0},
+        },
     }
-    ai = build_ai_snapshot({}, "Bee", snap)
+    db = {
+        "characters": {
+            "Aria": snap,
+            "Alt - Realm": {"collectedAt": 50, "character": {"name": "Alt"}},
+        }
+    }
+    ai = build_ai_snapshot(db, "Aria", snap)
     assert ai["snapshot"]["wowVersion"] == "1.60.1"
+    assert ai["snapshot"]["keptFromPrevious"] == ["equipment"]
+    assert ai["snapshot"]["failedSections"] == ["pet"]
+    assert ai["snapshot"]["otherCharacters"] == ["Alt - Realm"]
     assert ai["location"]["continent"] == "Eastern Kingdoms"
-    assert "haste" not in ai["stats"] and "leech" not in ai["stats"]
-    assert "manaRegenCasting" not in ai["stats"]
-    assert "versatility" not in ai["stats"] and "expertise" not in ai["stats"]
+    for dropped in ("haste", "leech", "manaRegenCasting", "manaRegenBase", "blockValue", "spellBonusHealing", "spellHaste", "rangedHaste", "versatility", "spellBonusDamage", "expertise"):
+        assert dropped not in ai["stats"]
+    assert ai["stats"]["combatRatings"] == {"hitSpell": {"rating": 12, "bonus": 1.0}}
     assert ai["stats"]["meleeHaste"] == 17.33
     assert list(ai["stats"]["attributes"]) == ["strength", "intellect"]
     assert ai["skills"] == [{"name": "Tailoring", "rank": 100, "maxRank": 150}]
     assert ai["currencies"] == [{"name": "Honor", "quantity": 500}]
     assert ai["macros"] == [{"name": "Poly", "body": "/cast Polymorph"}]
-    assert ai["actionBars"][0]["name"] == "Refreshing Spring Water"
+    assert ai["actionBars"][0]["name"] == "Frostbolt"
+    assert ai["actionBars"][1]["name"] == "Refreshing Spring Water"
     assert ai["quests"]["incompleteCount"] == 1
     assert ai["pvp"] == {"honorableKills": 6}
+    assert "endgame" not in ai
+
+    ai_no_others = build_ai_snapshot(db, "Aria", snap, include_other_chars=False)
+    assert "otherCharacters" not in ai_no_others["snapshot"]
 
 
 def test_select_character_matching_and_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -200,6 +272,15 @@ def test_select_character_matching_and_errors(tmp_path: Path, capsys: pytest.Cap
 
     with pytest.raises(SVError, match="not found"):
         select_character(db, "NoSuchChar")
+
+    # Same name on two realms is ambiguous by name but resolvable by full key
+    db["characters"]["Lyra - Silvermoon"] = {"collectedAt": 300, "character": {"name": "Lyra"}}
+    with pytest.raises(SVError, match="multiple"):
+        select_character(db, "lyra")
+    assert select_character(db, "lyra - silvermoon")[0] == "Lyra - Silvermoon"
+    # Latest by collectedAt when lastKey is missing
+    db["lastKey"] = "Gone - Realm"
+    assert select_character(db)[0] == "Lyra - Silvermoon"
 
     multi_sv = tmp_path / "multi.lua"
     multi_sv.write_text(
@@ -241,16 +322,17 @@ def test_discover_sv_files_and_env_override(
 ) -> None:
     wow_root = tmp_path / "World of Warcraft"
     sv_old = wow_root / "_classic_" / "WTF" / "Account" / "ACCT1" / "SavedVariables" / "WoWState.lua"
-    sv_new = wow_root / "_retail_" / "WTF" / "Account" / "ACCT2" / "SavedVariables" / "WoWState.lua"
-    sv_old.parent.mkdir(parents=True)
-    sv_new.parent.mkdir(parents=True)
-    sv_old.write_text("WoWStateDB = {}", encoding="utf-8")
-    sv_new.write_text("WoWStateDB = {}", encoding="utf-8")
+    sv_new = wow_root / "_anniversary_" / "WTF" / "Account" / "ACCT2" / "SavedVariables" / "WoWState.lua"
+    sv_direct = tmp_path / "CustomWoW" / "WTF" / "Account" / "ACCT3" / "SavedVariables" / "WoWState.lua"
+    for p in (sv_old, sv_new, sv_direct):
+        p.parent.mkdir(parents=True)
+        p.write_text("WoWStateDB = {}", encoding="utf-8")
     os.utime(sv_old, (1000, 1000))
     os.utime(sv_new, (2000, 2000))
+    os.utime(sv_direct, (3000, 3000))
 
-    found = [p for p in discover_sv_files(extra_roots=[wow_root]) if wow_root in p.parents]
-    assert found == [sv_new, sv_old]
+    found = [p for p in discover_sv_files(extra_roots=[wow_root, tmp_path / "CustomWoW"]) if tmp_path in p.parents]
+    assert found == [sv_direct, sv_new, sv_old]
 
     monkeypatch.setenv("WOW_STATE_SV", str(SAMPLE_SV))
     assert main(["--summary"]) == 0

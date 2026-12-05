@@ -799,6 +799,15 @@ check(tailoring.totalAvailable == 4 and tailoring.learnedCount == 3, "recipe lea
 check(tailoring.recipes[1].id == 1001 and tailoring.recipes[1].name == "Recipe 1001", "recipe entries are compact { id, name }")
 check(DB.recipes == nil, "no account-wide recipe table")
 
+-- Closed profession window returning professionID=0 must not create a bogus skillLine:0 entry
+local origBaseProf = C_TradeSkillUI.GetBaseProfessionInfo
+C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionName = "", professionID = 0 } end
+STUB.now = STUB.now + 5
+STUB.Fire("TRADE_SKILL_SHOW")
+STUB.RunTimers()
+C_TradeSkillUI.GetBaseProfessionInfo = origBaseProf
+check(DB.recipesByChar[key]["skillLine:0"] == nil, "closed profession window (professionID=0) ignored")
+
 -- Blank realm must produce key without trailing ' - '
 local savedLastKey = DB.lastKey
 STUB.realm = ""
@@ -922,8 +931,81 @@ SlashCmdList["WOWSTATE"]("status")
 check(#STUB.printed == 1 and DB.debug.collects == collectsBeforeStatus, "slash status printed without triggering collect")
 
 STUB.printed = {}
+SlashCmdList["WOWSTATE"]("collect")
+check(#STUB.printed == 1 and DB.debug.collects == collectsBeforeStatus + 1 and DB.debug.lastReason == "slash", "slash collect refreshed snapshot in memory")
+
+-- Default /wowstate and /wowstate save collect + trigger UI reload to flush to disk
+local reloadCalls = 0
+ReloadUI = function() reloadCalls = reloadCalls + 1 end
+local collectsBeforeDefaultSave = DB.debug.collects
+STUB.printed = {}
 SlashCmdList["WOWSTATE"]("")
-check(#STUB.printed == 1 and DB.debug.collects == collectsBeforeStatus + 1, "slash default refreshed snapshot")
+check(DB.debug.collects == collectsBeforeDefaultSave + 1 and DB.debug.lastReason == "slash-save" and reloadCalls == 1, "slash default collected and triggered UI reload")
+
+STUB.printed = {}
+SlashCmdList["WOWSTATE"]("save")
+check(DB.debug.collects == collectsBeforeDefaultSave + 2 and DB.debug.lastReason == "slash-save" and reloadCalls == 2, "slash save collected and triggered UI reload")
+
+-- /wowstate during combat skips reload safely
+InCombatLockdown = function() return true end
+STUB.printed = {}
+SlashCmdList["WOWSTATE"]("")
+check(reloadCalls == 2 and #STUB.printed == 1 and string.find(STUB.printed[1], "combat", 1, true) ~= nil, "slash save skips reload during combat")
+InCombatLockdown = nil
+
+-- /wowstate when reload API is unavailable prints fallback hint
+ReloadUI = nil
+C_UI = nil
+STUB.printed = {}
+SlashCmdList["WOWSTATE"]("")
+check(#STUB.printed == 1 and string.find(STUB.printed[1], "/reload", 1, true) ~= nil, "slash save prints /reload hint when reload API unavailable")
+
+-- Throttled event bursts coalesce into one trailing collect instead of being dropped
+STUB.timers = {}
+local throttledBefore = DB.debug.skippedThrottle or 0
+STUB.Fire("PLAYER_MONEY")
+STUB.Fire("BAG_UPDATE_DELAYED")
+check((DB.debug.skippedThrottle or 0) == throttledBefore + 2, "burst events within throttle window are skipped")
+check(#STUB.timers == 1, "throttled burst armed exactly one trailing collect")
+STUB.now = STUB.now + 5
+STUB.RunTimers()
+check(string.find(tostring(DB.debug.lastReason), "-trailing", 1, true) ~= nil, "trailing collect ran after throttle window")
+
+-- Collects are deferred during combat and caught up on PLAYER_REGEN_ENABLED
+InCombatLockdown = function() return true end
+local combatBefore = DB.debug.collects
+STUB.now = STUB.now + 10
+STUB.Fire("PLAYER_MONEY")
+check(DB.debug.collects == combatBefore and (DB.debug.skippedCombat or 0) >= 1, "no collect while in combat")
+InCombatLockdown = function() return false end
+STUB.Fire("PLAYER_REGEN_ENABLED")
+check(DB.debug.collects == combatBefore + 1 and DB.debug.lastReason == "after-combat", "deferred collect ran after combat")
+InCombatLockdown = nil
+
+-- Mount count ignores Mount Journal filters; character macros start after account slots
+C_MountJournal = {
+  GetMountIDs = function() return { 10, 11, 12 } end,
+  GetMountInfoByID = function(id)
+    local names = { [10] = "Brown Horse", [11] = "Black Stallion", [12] = "Unowned Ram" }
+    return names[id], nil, nil, nil, nil, nil, nil, nil, nil, nil, id ~= 12
+  end,
+  GetNumDisplayedMounts = function() return 0 end,
+}
+MAX_ACCOUNT_MACROS = 36
+GetNumMacros = function() return 1, 1 end
+GetMacroInfo = function(i)
+  if i == 1 then return "Acct", nil, "/say a" end
+  if i == 37 then return "Char", nil, "/say c" end
+  return nil
+end
+STUB.now = STUB.now + 10
+SlashCmdList["WOWSTATE"]("collect")
+local extraSnap = DB.characters[key]
+check(extraSnap.collections.mountCount == 2 and extraSnap.collections.mounts[1] == "Black Stallion", "owned mounts counted via GetMountIDs, sorted")
+check(#extraSnap.macros == 2 and extraSnap.macros[2].name == "Char" and extraSnap.macros[2].index == 37, "character macros read after MAX_ACCOUNT_MACROS")
+GetNumMacros = function() return 0, 0 end
+GetMacroInfo = function() return nil end
+MAX_ACCOUNT_MACROS = nil
 
 -- Classic-API client: every modern C_* namespace nil
 C_SkillInfo, C_Container, C_QuestLog, C_TradeSkillUI = nil, nil, nil, nil
@@ -950,5 +1032,24 @@ check(classicSnap.character.level == 13, "classic-API client: identity still cap
 check(classicSnap.diag.skills.C_SkillInfo == "MISSING", "classic-API client: missing C_SkillInfo recorded")
 check(classicSnap.diag.quests.completed == "MISSING", "classic-API client: missing completed-quest API recorded")
 check(classicSnap.endgame == nil or (classicSnap.endgame.mythicPlus == nil and classicSnap.endgame.greatVault == nil), "classic-API client: no empty Mythic+/Great Vault noise")
+
+-- Session 2+: WoW replaces global WoWStateDB with loaded SavedVariables AFTER file scope executes
+local persisted = {
+  version = 1,
+  addonVersion = "1.0.0",
+  debug = { loads = 1, collects = 5 },
+  recipesByChar = { ["Lyra - Azeroth"] = { Tailoring = { learnedCount = 3 } } },
+  characters = {},
+}
+WoWStateDB = persisted
+STUB.now = STUB.now + 10
+STUB.Fire("ADDON_LOADED", "WoWState")
+SlashCmdList["WOWSTATE"]("collect")
+check(WoWStateDB == persisted, "global WoWStateDB kept as active table after ADDON_LOADED")
+check(WoWStateDB.debug.loads == 2, "ADDON_LOADED syncDB incremented loads on loaded SavedVariables")
+check(WoWStateDB.debug.collects == 6, "collect incremented persisted count on loaded SavedVariables")
+check(WoWStateDB.debug.handlerInstalled == true and (WoWStateDB.debug.registeredTotal or 0) > 0, "registration/handler metadata copied into loaded SavedVariables")
+check(WoWStateDB.recipesByChar["Lyra - Azeroth"].Tailoring.learnedCount == 3, "persisted recipesByChar survived ADDON_LOADED rebind")
+check(WoWStateDB.characters["Lyra - Azeroth"] ~= nil, "collect wrote snapshot into loaded WoWStateDB")
 
 io.write("\nALL CHECKS PASSED\n")

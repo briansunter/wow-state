@@ -19,6 +19,9 @@ _NUMBER_RE = re.compile(
     r"(?:[0-9]+\.[0-9]*|\.[0-9]+|[0-9]+)(?:[eE][+-]?[0-9]+)?)"
 )
 _LONG_OPEN_RE = re.compile(r"\[(=*)\[")
+# Windows CRT spellings of non-finite floats: "nan(ind)", "1.#INF", "-1.#IND".
+_NAN_SUFFIX_RE = re.compile(r"\([A-Za-z0-9_]*\)")
+_MSVC_SPECIAL_RE = re.compile(r"#([A-Za-z]+)")
 
 
 class SVError(Exception):
@@ -143,6 +146,7 @@ class LuaTableParser:
             if low == "inf":
                 return math.inf
             if low == "nan":
+                self._skip_nan_suffix()
                 return math.nan
             raise self.error(f"unexpected identifier {word!r} where a value was expected")
         raise self.error(f"unexpected character {ch!r}")
@@ -158,8 +162,14 @@ class LuaTableParser:
         if word == "inf":
             return math.copysign(math.inf, sign)
         if word == "nan":
+            self._skip_nan_suffix()
             return math.nan
         raise self.error(f"unexpected identifier {word!r}")
+
+    def _skip_nan_suffix(self) -> None:
+        m = _NAN_SUFFIX_RE.match(self.text, self.i)
+        if m:
+            self.i = m.end()
 
     def parse_long_string(self, long_open: re.Match[str]) -> str:
         close = "]" + long_open.group(1) + "]"
@@ -181,6 +191,12 @@ class LuaTableParser:
             raise self.error("malformed number")
         token = m.group(0)
         self.i = m.end()
+        special = _MSVC_SPECIAL_RE.match(self.text, self.i)
+        if special:
+            self.i = special.end()
+            if special.group(1).upper() == "INF":
+                return -math.inf if token.startswith("-") else math.inf
+            return math.nan
         low = token.lower()
         if low.startswith(("0x", "+0x", "-0x")):
             return int(token, 16)
@@ -273,6 +289,8 @@ class LuaTableParser:
                 self.i += 1
                 self.skip()
                 key = self.parse_value()
+                if isinstance(key, dict) or key is None:
+                    raise self.error("table keys must be strings, numbers, or booleans")
                 self.skip()
                 if self.peek() != "]":
                     raise self.error("expected ']' after table key")

@@ -7,7 +7,7 @@ Root SavedVariables global: `WoWStateDB`.
 | Key | Type | Description |
 |---|---|---|
 | `version` | `int` | Schema version (`1` for `WoWStateDB`). |
-| `addonVersion` | `string` | Addon version (e.g. `"1.1.0"`). |
+| `addonVersion` | `string` | Addon version (e.g. `"1.1.1"`). |
 | `lastKey` | `string` | Most recently updated character key (`"Name - Realm"`, or `"Name"` when the client reports no realm). |
 | `updatedAt` | `int` | Unix timestamp of the last completed collect. |
 | `characters` | `map<string, Snapshot>` | Map from `"Name - Realm"` to character snapshot. |
@@ -55,9 +55,9 @@ Root SavedVariables global: `WoWStateDB`.
 ## Compact AI Digest (default `wow-state` / `--only`)
 
 Running `wow-state` with no flags (or with `--only section1,section2`) outputs a stripped, token-efficient compact JSON object (single-line by default; pass `--indent 2` to pretty-print):
-- Freshness & client metadata (`key`, `wowVersion`, `wowInterface`, `capturedAt`, `bankCapturedAt`, etc.; `dataAt` shown only when stale)
+- Freshness, health & client metadata (`key`, `wowVersion`, `wowInterface`, `capturedAt`, `bankCapturedAt`, etc.; `dataAt`, `degraded`, `partial`, `keptFromPrevious`, `failedSections`, and `otherCharacters` emitted only when applicable)
 - Named keys (`attributes`, `resistances`, `spellCritBySchool`, `spellBonusDamage`), rounded floats (2 decimals), zero noise fields omitted
 - Self-describing `equipment` (`slotName`, `name`, `quality`, `itemLevel`, no raw `|Hitem:` links)
 - Aggregated `inventory.items` / `bank.items` (`itemID`, `name`, `count`)
-- Highest-rank-collapsed `spellbook` grouped by tab, resolved `actionBars[*].name`, non-empty `macros`, non-header `reputations` with `standing` name and within-tier `bar`/`barMax`, learned `recipes` list
-- Excludes `diag`, `diagSummary`, `apiProbe`, `debug`, and raw `questsCompleted` ID lists (keeping `quests.completedCount`).
+- Highest-rank-collapsed `spellbook` grouped by tab, resolved `actionBars[*].name` (with carried-item and `knownSpellIDs` fallbacks), non-empty `macros`, non-header `reputations` with `standing` name and within-tier `bar`/`barMax`, learned `recipes` list (with per-profession `capturedAt`)
+- Excludes `diag`, `diagSummary`, `apiProbe`, `debug`, empty `endgame` stubs, and raw `questsCompleted` ID lists (keeping `quests.completedCount`).
