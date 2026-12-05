@@ -7,19 +7,10 @@ import re
 from pathlib import Path
 from typing import Any
 
-# Newest first. Backward-compatible with legacy MuseState generations.
-DB_GLOBAL_NAMES = (
-    "WoWStateDB",
-    "MuseState6DB",
-    "MuseState5DB",
-    "MuseState4DB",
-    "MuseState3DB",
-    "MuseState2DB",
-    "MuseStateDB",
-)
+DB_GLOBAL_NAMES = ("WoWStateDB",)
 
 BOOTSTRAP_MARKER_RE = re.compile(
-    r"(?:^|(?:\r?\n)+)[ \t]*--[ \t]*(?:WOWSTATE|MUSE)_BOOTSTRAP_V\d+\b"
+    r"(?:^|(?:\r?\n)+)[ \t]*--[ \t]*WOWSTATE_BOOTSTRAP_V\d+\b"
 )
 
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -354,7 +345,7 @@ def sanitize_for_json(value: Any) -> Any:
 
 
 def find_db_table(doc: dict[str, Any]) -> tuple[str | None, dict[str, Any] | None]:
-    """Return (global_name, db_table) for the first known WoWState/MuseState DB."""
+    """Return (global_name, db_table) for WoWStateDB if present."""
     for name in DB_GLOBAL_NAMES:
         value = doc.get(name)
         if isinstance(value, dict):

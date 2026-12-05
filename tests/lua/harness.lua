@@ -22,6 +22,8 @@ local STUB = {
   emptyQuests = false,
   secretHealth = false,
   secretMoney = false,
+  realm = "Azeroth",
+  blankProfession = false,
 }
 
 local function fmtTime(t)
@@ -102,6 +104,8 @@ C_Timer = {
 Enum = {
   SpellBookSpellBank = { Player = 0 },
   SpellBookItemType = { FutureSpell = 2 },
+  PowerType = { ArcaneCharges = 16 },
+  BagIndex = { Reagentbank = -3, AccountBankTab_1 = 12 },
 }
 SlashCmdList = {}
 
@@ -128,12 +132,19 @@ local function good()
   return not STUB.degraded
 end
 
-UnitName = function() if good() then return "Lyra" end return nil end
-GetRealmName = function() if good() then return "Azeroth" end return nil end
+UnitName = function(unit)
+  if not good() then return nil end
+  if unit == "pet" then return "Water Elemental" end
+  return "Lyra"
+end
+GetRealmName = function() if good() then return STUB.realm end return nil end
 UnitClass = function() if good() then return "Mage", "MAGE" end return nil, nil end
 UnitRace = function() if good() then return "High Elf" end return nil end
 UnitFactionGroup = function() if good() then return "Alliance" end return nil end
-UnitLevel = function() if good() then return 13 end return 0 end
+UnitLevel = function(unit)
+  if not good() then return 0 end
+  return 13
+end
 UnitXP = function() if good() then return 2257 end return 0 end
 UnitXPMax = function() if good() then return 11400 end return 0 end
 GetXPExhaustion = function() if good() then return 0 end return 0 end
@@ -145,45 +156,164 @@ end
 GetBindLocation = function() if good() then return "Goldshire" end return nil end
 GetGuildInfo = function() return nil end
 UnitIsPVP = function() return good() end
-UnitHealth = function()
+UnitHealth = function(unit)
   if not good() then return 0 end
+  if unit == "pet" then return 180 end
   if STUB.secretHealth then return 999999 end
   return 300
 end
-UnitHealthMax = function() if good() then return 252 end return 0 end
-UnitPowerType = function() return 0 end
-UnitPower = function() if good() then return 300 end return 0 end
-UnitPowerMax = function() if good() then return 651 end return 0 end
+UnitHealthMax = function(unit)
+  if not good() then return 0 end
+  if unit == "pet" then return 180 end
+  return 252
+end
+UnitPowerType = function() return 0, "MANA" end
+UnitPower = function(unit, pt)
+  if not good() then return 0 end
+  if pt == 16 then return 3 end
+  if unit == "pet" then return 120 end
+  return 300
+end
+UnitPowerMax = function(unit, pt)
+  if not good() then return 0 end
+  if pt == 4 then return 5 end
+  if pt == 16 then return 4 end
+  if unit == "pet" then return 200 end
+  return 651
+end
 UnitCharacterPoints = function() return 0 end
 UnitStat = function(_, i)
-  if not good() then return 0, 0 end
+  if not good() then return 0, 0, 0, 0 end
   local base = ({ 21, 29, 26, 46, 36 })[i]
-  return base, base
+  return base, base + 4, 4, 0
 end
-UnitArmor = function() if good() then return 88, 232, 232, 144 end return 0, 0 end
+UnitArmor = function(unit)
+  if not good() then return 0, 0, 0, 0, 0 end
+  if unit == "pet" then return 110, 110, 110, 0, 0 end
+  return 88, 232, 232, 144, 0
+end
+GetAverageItemLevel = function()
+  if not good() then return 0, 0, 0 end
+  return 615.0, 612.5, 610.0
+end
 GetCritChance = function() return good() and 3.09 or 0 end
-GetSpellCritChance = function() return good() and 4.89 or 0 end
-GetHitModifier = function() return 0 end
-GetSpellHitModifier = function() return 0 end
-GetSpellHaste = function() return 0 end
+GetSpellCritChance = function(school)
+  if not good() then return 0 end
+  if school then return 4.5 + (school * 0.1) end
+  return 4.89
+end
+GetSpellPenetration = function() return good() and 12 or 0 end
+GetHitModifier = function() return good() and 1.0 or 0 end
+GetSpellHitModifier = function() return good() and 2.0 or 0 end
+GetHaste = function() return good() and 7.25 or 0 end
+GetSpellHaste = function() return good() and 7.25 or 0 end
 GetMeleeHaste = function() return good() and 1.99 or 0 end
+GetMastery = function() return good() and 8.0 or 0 end
+GetMasteryEffect = function()
+  if not good() then return 0, 0 end
+  return 18.4, 1.5
+end
+CR_PARRY = 4
+CR_CRIT_MELEE = 9
+CR_HASTE_SPELL = 20
+CR_VERSATILITY_DAMAGE_DONE = 29
+CR_VERSATILITY_DAMAGE_TAKEN = 30
+GetCombatRating = function(id)
+  if not good() then return 0 end
+  if id == 29 then return 120 end
+  if id == 9 then return 45 end
+  if id == 20 then return 80 end
+  return 0
+end
+GetCombatRatingBonus = function(id)
+  if not good() then return 0 end
+  if id == 29 then return 3.2 end
+  if id == 30 then return 1.6 end
+  if id == 9 then return 1.5 end
+  if id == 20 then return 2.5 end
+  return 0
+end
+GetVersatilityBonus = function(id)
+  if not good() then return 0 end
+  if id == 29 then return 0.5 end
+  if id == 30 then return 0.25 end
+  return 0
+end
+GetLifesteal = function() return good() and 2.1 or 0 end
+GetAvoidance = function() return good() and 1.4 or 0 end
+GetSpeed = function() return good() and 3.0 or 0 end
 GetManaRegen = function() return good() and 9.0 or 0, good() and 0.001 or 0 end
 GetSpellBonusDamage = function() return good() and 2 or 0 end
 GetSpellBonusHealing = function() return good() and 2 or 0 end
 GetDodgeChance = function() return good() and 5.29 or 0 end
 GetParryChance = function() return 0 end
 GetBlockChance = function() return 0 end
+GetShieldBlock = function() return good() and 42 or 0 end
+UnitDefense = function()
+  if not good() then return 0, 0 end
+  return 65, 5
+end
+UnitResistance = function(_, school)
+  if not good() then return 0, 0, 0, 0 end
+  return school * 2, school * 3, school, 0
+end
 
-UnitAttackPower = function()
+UnitAttackPower = function(unit)
   if not good() then return 0, secret(), 0 end
+  if unit == "pet" then return 45, 5, 0 end
   return 11, secret(), -2
 end
+UnitRangedAttackPower = function()
+  if not good() then return 0, secret(), 0 end
+  return 24, secret(), -4
+end
+GetRangedCritChance = function() return good() and 4.2 or 0 end
+GetRangedHaste = function() return good() and 2.5 or 0 end
+UnitRangedDamage = function()
+  if not good() then return 0, 0, 0, 0, 0, 1 end
+  return 2.4, 32, 48, 2, 0, 1.0
+end
+UnitDamage = function()
+  if not good() then return 0, 0, 0, 0, 0, 0, 1 end
+  return 18, 29, 0, 0, 1, 0, 1.0
+end
+UnitAttackSpeed = function()
+  if not good() then return 0, nil end
+  return 1.8, nil
+end
+GetExpertise = function()
+  if not good() then return 0, 0, 0 end
+  return 3, 0, 2
+end
+GetArmorPenetration = function() return good() and 5.5 or 0 end
+GetUnitSpeed = function()
+  if not good() then return 0, 0, 0, 0 end
+  return 7.0, 7.0, 0, 4.72
+end
+
+C_Item = {
+  GetDetailedItemLevelInfo = function(link)
+    if not good() then return nil end
+    if string.find(tostring(link), "item:15969:", 1, true) then return 25 end
+    return 18
+  end,
+  GetItemNameByID = function(id)
+    if not good() then return nil end
+    return "Item #" .. tostring(id)
+  end,
+}
+C_Spell = {
+  GetSpellInfo = function(id)
+    if not good() then return nil end
+    return { name = "Frost Bite #" .. tostring(id) }
+  end,
+}
 
 GetZoneText = function() if good() then return STUB.zone end return nil end
 GetSubZoneText = function() if good() then return STUB.subZone end return nil end
 GetRealZoneText = function() if good() then return STUB.zone end return nil end
 GetMinimapZoneText = function() if good() then return STUB.subZone end return nil end
-GetInstanceInfo = function() if good() then return STUB.zone, "none", 0, "" end return nil end
+GetInstanceInfo = function() if good() then return "Eastern Kingdoms", "none", 0, "" end return nil end
 
 C_Map = {
   GetBestMapForUnit = function() if good() then return 2521 end return nil end,
@@ -215,7 +345,7 @@ C_Container = {
     if not good() then return 0 end
     if bagID == 0 then return 20 end
     if bagID >= 1 and bagID <= 5 then return 6 end
-    if bagID == -1 then return 28 end
+    if bagID == -1 or bagID == -3 or bagID == 12 then return 28 end
     return 0
   end,
   GetContainerItemInfo = function(bagID, slot)
@@ -228,6 +358,12 @@ C_Container = {
     end
     if bagID == -1 and slot == 1 then
       return { hyperlink = "|cnIQ2:|Hitem:2589::::::::13:1482:::::::::|h[Linen Cloth]|h|r", stackCount = 20 }
+    end
+    if bagID == -3 and slot == 1 then
+      return { hyperlink = "|cnIQ1:|Hitem:4306::::::::13:1482:::::::::|h[Silk Cloth]|h|r", stackCount = 10 }
+    end
+    if bagID == 12 and slot == 1 then
+      return { hyperlink = "|cnIQ2:|Hitem:210771::::::::13:1482:::::::::|h[Warband Flask]|h|r", stackCount = 5 }
     end
     return nil
   end,
@@ -254,13 +390,15 @@ C_QuestLog = {
 }
 
 C_Reputation = {
-  GetNumFactions = function() if good() then return 6 end return 0 end,
+  GetNumFactions = function() if good() then return 3 end return 0 end,
   GetFactionDataByIndex = function(i)
     if not good() then return nil end
+    local names = { "Stormwind", "Ironforge", "Darnassus" }
+    local ids = { 72, 47, 69 }
     return {
-      name = ({ "Stormwind", "Ironforge", "Darnassus" })[((i - 1) % 3) + 1],
+      name = names[i],
       reaction = 5, currentStanding = 3100, currentReactionThreshold = 3000,
-      nextReactionThreshold = 9000, factionID = 72, isHeader = false,
+      nextReactionThreshold = 9000, factionID = ids[i], isHeader = false,
     }
   end,
 }
@@ -296,6 +434,95 @@ GetSpecialization = function()
   return 3
 end
 GetSpecializationInfo = function() return 64, "Frost", "Freezes foes", nil, "DAMAGER" end
+C_ClassTalents = {
+  GetActiveConfigID = function()
+    if not good() or STUB.emptyTalents then return nil end
+    return 101
+  end,
+  GetActiveHeroTalentSpec = function()
+    if not good() or STUB.emptyTalents then return nil end
+    return 55
+  end,
+}
+C_Traits = {
+  GenerateImportString = function(cfg)
+    if not good() or STUB.emptyTalents or cfg ~= 101 then return "" end
+    return "CAEAAAAAAAAAAAAAAAAAAAAAAYZmZMLzMzMzMmZGzMMzMzYMmZMzMzMzMzMzMzMzMzMA"
+  end,
+  GetConfigInfo = function(cfg)
+    if not good() or STUB.emptyTalents or cfg ~= 101 then return nil end
+    return { name = "Raid Frost", treeIDs = { 700 } }
+  end,
+  GetTreeNodes = function(treeID)
+    if not good() or STUB.emptyTalents or treeID ~= 700 then return {} end
+    return { 8001 }
+  end,
+  GetNodeInfo = function(_, nodeID)
+    if not good() or STUB.emptyTalents or nodeID ~= 8001 then return nil end
+    return { activeRank = 2, ranksPurchased = 2, maxRanks = 2, activeEntry = { entryID = 9001 } }
+  end,
+  GetEntryInfo = function(_, entryID)
+    if entryID == 9001 then return { definitionID = 9101 } end
+    return nil
+  end,
+  GetDefinitionInfo = function(defID)
+    if defID == 9101 then return { spellID = 44614 } end
+    return nil
+  end,
+}
+
+GetPVPLifetimeStats = function()
+  if not good() then return nil end
+  return 1234, 0, 4
+end
+UnitHonorLevel = function() return good() and 22 or nil end
+UnitHonor = function() return good() and 1500 or nil end
+UnitHonorMax = function() return good() and 8800 or nil end
+GetPersonalRatedInfo = function(bracket)
+  if not good() then return nil end
+  if bracket == 9 then return 1840, 1900, 1840, 42, 24, 8, 5 end
+  return 0, 0, 0, 0, 0, 0, 0
+end
+
+GetNumSavedInstances = function() return good() and 1 or 0 end
+GetSavedInstanceInfo = function()
+  if not good() then return nil end
+  return "Nerub-ar Palace", 555001, 172800, 14, true, false, 0, true, 20, "Normal", 8, 5
+end
+GetNumSavedWorldBosses = function() return good() and 1 or 0 end
+GetSavedWorldBossInfo = function()
+  if not good() then return nil end
+  return "Aggregation of Horrors", 9001, 172800
+end
+C_ChallengeMode = {
+  GetOverallDungeonScore = function() return good() and 2450 or nil end,
+  GetMapUIInfo = function(mapID)
+    if mapID == 375 then return "Mists of Tirna Scithe" end
+    return nil
+  end,
+}
+C_MythicPlus = {
+  GetOwnedKeystoneChallengeMapID = function() return good() and 375 or nil end,
+  GetOwnedKeystoneLevel = function() return good() and 10 or nil end,
+  GetRunHistory = function() return good() and { {}, {}, {} } or nil end,
+}
+C_WeeklyRewards = {
+  HasAvailableRewards = function() return good() and false or nil end,
+  GetActivities = function()
+    if not good() then return {} end
+    return {
+      { type = 1, index = 1, threshold = 1, progress = 3, level = 10 },
+      { type = 3, index = 1, threshold = 2, progress = 1, level = 14 },
+    }
+  end,
+}
+
+UnitExists = function(unit) return good() and unit == "pet" end
+UnitCreatureFamily = function() return good() and "Elemental" or nil end
+UnitCreatureType = function() return good() and "Elemental" or nil end
+GetPetExperience = function() return good() and 100 or nil, good() and 400 or nil end
+GetPetHappiness = function() return good() and 3 or nil, good() and 125 or nil, good() and 0 or nil end
+GetPetLoyalty = function() return good() and "Loyalty Level 6" or nil end
 
 local SKILL_TREE = {
   { name = "Professions", isHeader = true, isCollapsed = true, children = {
@@ -366,10 +593,13 @@ GetBuildInfo = function() return "1.15.7", "60000", "Nov 10 2026", 11507 end
 RequestTimePlayed = function() STUB.requestTimePlayedCalls = STUB.requestTimePlayedCalls + 1 end
 
 C_TradeSkillUI = {
-  GetBaseProfessionInfo = function() return { professionName = "Tailoring", professionID = 197, skillLineID = 197 } end,
-  GetAllRecipeIDs = function() return { 1001, 1002, 1003 } end,
+  GetBaseProfessionInfo = function()
+    if STUB.blankProfession then return { professionName = "", professionID = nil } end
+    return { professionName = "Tailoring", professionID = 197, skillLineID = 197 }
+  end,
+  GetAllRecipeIDs = function() return { 1001, 1002, 1003, 1004 } end,
   GetRecipeInfo = function(id)
-    return { name = "Recipe " .. tostring(id), learned = true, skillLineID = 197, recipeID = id }
+    return { name = "Recipe " .. tostring(id), learned = (id ~= 1004), skillLineID = 197, recipeID = id }
   end,
 }
 
@@ -461,10 +691,33 @@ check(#snap.inventory >= 2, "inventory captured (" .. #snap.inventory .. ")")
 check(snap.equippedBagCount == 5, "equipped bags captured via C_Container (" .. tostring(snap.equippedBagCount) .. ")")
 check(snap.equippedBagsBySlot[31] ~= nil and snap.equippedBagsBySlot[35] ~= nil, "bag inventory-slot map populated")
 check(snap.stats.attackPower == 11 - 2, "attack power survived a secret component (" .. tostring(snap.stats.attackPower) .. ")")
+check(snap.stats.rangedAttackPower == 24 - 4, "ranged attack power survived a secret component (" .. tostring(snap.stats.rangedAttackPower) .. ")")
+check(snap.stats.itemLevel and snap.stats.itemLevel.equipped == 612.5 and snap.stats.itemLevel.overall == 615.0, "average item level captured")
+check(snap.stats.attributes.strength.posBuff == 4 and snap.stats.armorParts.base == 88, "stat & armor breakdowns captured")
+check(snap.stats.resistances and snap.stats.resistances.fire.total == 6, "elemental resistances captured")
+check(snap.stats.defense and snap.stats.defense.total == 70 and snap.stats.blockValue == 42, "defense & block value captured")
+check(snap.stats.spellCritBySchool and snap.stats.spellCritBySchool.fire ~= nil, "per-school spell crit captured")
+check(snap.stats.haste == 7.25 and snap.stats.mastery == 18.4 and snap.stats.leech == 2.1, "secondary & tertiary stats captured")
+check(snap.stats.versatility and snap.stats.versatility.damageDone == 3.7 and snap.stats.versatility.rating == 120, "versatility captured")
+check(snap.stats.combatRatings and snap.stats.combatRatings.parry == nil and snap.stats.combatRatings.critSpell == nil and snap.stats.combatRatings.hasteSpell.rating == 80, "combat ratings captured (zeros omitted)")
+check(snap.stats.secondaryPowers and snap.stats.secondaryPowers.arcaneCharges.current == 3 and snap.stats.secondaryPowers.comboPoints == nil, "class-gated secondary power captured")
+check(snap.stats.meleeDamage and snap.stats.meleeDamage.mainHandSpeed == 1.8 and snap.stats.expertise.mainHand == 3, "weapon damage & expertise captured")
+check(snap.stats.rangedDamage and snap.stats.rangedDamage.speed == 2.4 and snap.stats.armorPenetration == 5.5, "ranged damage & armor pen captured")
+check(snap.stats.movementSpeed and snap.stats.movementSpeed.run == 7.0, "movement speed captured")
 check(snap.diag.stats._ok == true, "stats section did not throw")
+check(snap.equipment[1].itemLevel ~= nil and snap.equipment[1].slotName == "Shirt" and snap.equipment[1].name == "Apprentice Shirt" and snap.equipment[1].quality == "Common", "per-slot equipment itemLevel, slotName, name, and quality captured")
+check(snap.inventory[1].name ~= nil, "inventory item name captured")
+check(snap.actionBars[1].name == "Frost Bite #133", "action bar spell name resolved")
+check(snap.reputations[1].standingName == "Friendly", "reputation standingName captured")
 check(snap.questsCompletedCount == 4, "completed quests captured (" .. tostring(snap.questsCompletedCount) .. ")")
+check(snap.questLog[1].complete == false and snap.questLog[2].complete == true, "quest completion stored as booleans")
+check(snap.location.continent == "Eastern Kingdoms" and snap.location.instance == nil, "open world records continent instead of instance")
 check(snap.questsCompletedSource == "C_QuestLog.GetAllCompletedQuestIDs", "completed quests source recorded")
 check(snap.talents.specialization and snap.talents.specialization.name == "Frost", "retail specialization captured")
+check(snap.talents.loadoutName == "Raid Frost" and snap.talents.heroSpecID == 55 and #snap.talents.nodes == 1, "retail talent loadout & nodes captured")
+check(snap.pvp and snap.pvp.honorableKills == 1234 and snap.pvp.honorLevel == 22 and #snap.pvp.ratedBrackets == 1 and snap.pvp.ratedBrackets[1].bracketName == "Battleground Blitz", "pvp stats & rated brackets with bracketName captured")
+check(snap.endgame and #snap.endgame.lockouts == 1 and snap.endgame.lockouts[1].numEncounters == 8 and snap.endgame.lockouts[1].encounterProgress == 5 and snap.endgame.mythicPlus.overallScore == 2450 and #snap.endgame.greatVault.activities == 2 and snap.endgame.greatVault.activities[1].typeName == "Activities" and snap.endgame.greatVault.activities[2].typeName == "Raid", "endgame lockouts (12 returns), M+, and Great Vault typeName captured")
+check(snap.pet and snap.pet.name == "Water Elemental" and snap.pet.attackPower == 50, "pet stats captured")
 
 local skillByName = {}
 for _, s in ipairs(snap.skills) do skillByName[s.name] = s end
@@ -483,12 +736,18 @@ check(DB.playtimeByChar[key].totalSec == 46794, "secret TIME_PLAYED_MSG ignored"
 STUB.now = STUB.now + 5
 STUB.Fire("BANKFRAME_OPENED")
 check(DB.characters[key].bankCaptured == true and #DB.characters[key].bank == 1, "bank captured while open")
+check(DB.characters[key].reagentBankCaptured == true and #DB.characters[key].reagentBank == 1, "reagent bank captured while open")
+check(DB.characters[key].warbandBankCaptured == true and #DB.characters[key].warbandBank == 1, "warband bank captured while open")
 local bankTs = DB.characters[key].bankCapturedAt
+local reagentTs = DB.characters[key].reagentBankCapturedAt
+local warbandTs = DB.characters[key].warbandBankCapturedAt
 STUB.now = STUB.now + 5
 STUB.Fire("BANKFRAME_CLOSED")
 check(DB.characters[key].bankCaptured == false, "bankCaptured false when bank closed")
 check(DB.characters[key].bank ~= nil and #DB.characters[key].bank == 1, "bank items preserved when bank closed")
-check(DB.characters[key].bankCapturedAt == bankTs, "bankCapturedAt preserved")
+check(DB.characters[key].reagentBank ~= nil and #DB.characters[key].reagentBank == 1, "reagent bank items preserved when bank closed")
+check(DB.characters[key].warbandBank ~= nil and #DB.characters[key].warbandBank == 1, "warband bank items preserved when bank closed")
+check(DB.characters[key].bankCapturedAt == bankTs and DB.characters[key].reagentBankCapturedAt == reagentTs and DB.characters[key].warbandBankCapturedAt == warbandTs, "bank timestamps preserved")
 check(DB.characters[key].partial == false, "bank preservation does not mark snapshot partial")
 
 -- Zone transition where GetPlayerMapPosition returns nil must NOT leak old coords
@@ -526,10 +785,29 @@ check(DB.characters[key].stats.health ~= 999999, "secret value not carried into 
 STUB.secretHealth = false
 STUB.secretMoney = false
 
+STUB.blankProfession = true
 STUB.Fire("TRADE_SKILL_SHOW")
 STUB.RunTimers()
-check(DB.recipes.professions["Tailoring"] ~= nil, "recipes captured without GetTradeSkillLine")
-check(#DB.recipes.professions["Tailoring"].recipes == 3, "recipe list length")
+check(DB.recipesByChar[key] == nil or DB.recipesByChar[key][""] == nil, "blank profession name skipped without creating empty key")
+STUB.blankProfession = false
+STUB.Fire("TRADE_SKILL_SHOW")
+STUB.RunTimers()
+local tailoring = DB.recipesByChar[key] and DB.recipesByChar[key]["Tailoring"]
+check(tailoring ~= nil, "recipes captured per character without GetTradeSkillLine")
+check(#tailoring.recipes == 3, "learned recipe list length ignores unlearned")
+check(tailoring.totalAvailable == 4 and tailoring.learnedCount == 3, "recipe learnedCount and totalAvailable recorded")
+check(tailoring.recipes[1].id == 1001 and tailoring.recipes[1].name == "Recipe 1001", "recipe entries are compact { id, name }")
+check(DB.recipes == nil, "no account-wide recipe table")
+
+-- Blank realm must produce key without trailing ' - '
+local savedLastKey = DB.lastKey
+STUB.realm = ""
+STUB.now = STUB.now + 10
+STUB.Fire("PLAYER_MONEY")
+check(DB.lastKey == "Lyra" and DB.characters["Lyra"] ~= nil, "blank realm produces clean charKey without trailing separator")
+DB.characters["Lyra"] = nil
+STUB.realm = "Azeroth"
+DB.lastKey = savedLastKey
 
 local firstCollectedAt = DB.characters[key].collectedAt
 local firstDataAt = DB.characters[key].dataAt
@@ -587,8 +865,11 @@ check(after.equippedBagCount == 5, "equipped bags kept from previous")
 check(#after.spellbook == 5, "spellbook kept from previous")
 check(after.knownSpellIDs[116] == "Frostbolt", "knownSpellIDs map kept from previous")
 check(after.equippedBagsBySlot[31] ~= nil, "equippedBagsBySlot map kept from previous")
-check(#after.reputations == 6, "reputations kept from previous")
-check(after.talents and #after.talents.tabs == 1 and after.talents.specialization.name == "Frost", "talents + specialization kept from previous")
+check(#after.reputations == 3, "reputations kept from previous")
+check(after.talents and #after.talents.tabs == 1 and after.talents.specialization.name == "Frost" and after.talents.loadoutName == "Raid Frost", "talents + specialization + loadout kept from previous")
+check(after.pvp and after.pvp.honorableKills == 1234, "pvp kept from previous on degraded collect")
+check(after.endgame and after.endgame.mythicPlus and after.endgame.mythicPlus.overallScore == 2450, "endgame kept from previous on degraded collect")
+check(after.pet and after.pet.name == "Water Elemental", "pet kept from previous on degraded collect")
 check(after.questsCompletedCount == 4 and after.questsCompletedSource == "C_QuestLog.GetAllCompletedQuestIDs", "questsCompleted metadata kept from previous")
 check(after.stats.healthMax == 252, "stats kept from previous (healthMax)")
 check(after.character.level == 13, "level kept from previous")
@@ -644,23 +925,30 @@ STUB.printed = {}
 SlashCmdList["WOWSTATE"]("")
 check(#STUB.printed == 1 and DB.debug.collects == collectsBeforeStatus + 1, "slash default refreshed snapshot")
 
--- Legacy/classic-shaped client: every modern namespace nil
+-- Classic-API client: every modern C_* namespace nil
 C_SkillInfo, C_Container, C_QuestLog, C_TradeSkillUI = nil, nil, nil, nil
 C_UnitAuras, C_Reputation, C_CurrencyInfo, C_Map = nil, nil, nil, nil
 C_SpellBook, C_MountJournal, Enum, issecretvalue, C_Timer = nil, nil, nil, nil, nil
-GetSpecialization, GetSpecializationInfo = nil, nil
+C_ClassTalents, C_Traits, C_ChallengeMode, C_MythicPlus = nil, nil, nil, nil
+C_WeeklyRewards, C_Item, C_Spell = nil, nil, nil
+GetSpecialization, GetSpecializationInfo, GetAverageItemLevel = nil, nil, nil
+GetMastery, GetMasteryEffect, GetHaste, GetLifesteal, GetAvoidance, GetSpeed = nil, nil, nil, nil, nil, nil
+GetPersonalRatedInfo, UnitHonorLevel, UnitHonor, UnitHonorMax = nil, nil, nil, nil
+CR_VERSATILITY_DAMAGE_DONE, CR_VERSATILITY_DAMAGE_TAKEN = nil, nil
+CR_PARRY, CR_CRIT_MELEE, CR_HASTE_SPELL = nil, nil, nil
 STUB.degraded = false
 STUB.emptyTalents = false
 STUB.now = STUB.now + 10
 STUB.Fire("PLAYER_ENTERING_WORLD")
-local legacySnap = DB.characters[key]
+local classicSnap = DB.characters[key]
 local bad = {}
-for name, d in pairs(legacySnap.diag) do
+for name, d in pairs(classicSnap.diag) do
   if type(d) == "table" and d._ok == false then bad[#bad + 1] = name end
 end
-check(#bad == 0, "legacy client: no section threw" .. (#bad > 0 and (" (" .. table.concat(bad, ",") .. ")") or ""))
-check(legacySnap.character.level == 13, "legacy client: identity still captured")
-check(legacySnap.diag.skills.C_SkillInfo == "MISSING", "legacy client: missing C_SkillInfo recorded")
-check(legacySnap.diag.quests.completed == "MISSING", "legacy client: missing completed-quest API recorded")
+check(#bad == 0, "classic-API client: no section threw" .. (#bad > 0 and (" (" .. table.concat(bad, ",") .. ")") or ""))
+check(classicSnap.character.level == 13, "classic-API client: identity still captured")
+check(classicSnap.diag.skills.C_SkillInfo == "MISSING", "classic-API client: missing C_SkillInfo recorded")
+check(classicSnap.diag.quests.completed == "MISSING", "classic-API client: missing completed-quest API recorded")
+check(classicSnap.endgame == nil or (classicSnap.endgame.mythicPlus == nil and classicSnap.endgame.greatVault == nil), "classic-API client: no empty Mythic+/Great Vault noise")
 
 io.write("\nALL CHECKS PASSED\n")

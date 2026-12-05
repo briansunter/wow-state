@@ -1,4 +1,4 @@
--- WoWState v1.0.0: full character state snapshot into SavedVariables (WoWStateDB).
+-- WoWState v1.1.0: full character state snapshot into SavedVariables (WoWStateDB).
 --
 -- Design goals:
 --   * Self-healing collects: a failed, skipped, or erroring collect never
@@ -8,11 +8,11 @@
 --   * Keep-last-good merge: a torn-down (logout) or not-ready (login) collect
 --     never overwrites a populated snapshot with empty/zeroed sections.
 --   * Multi-flavor API support: guards modern C_* namespaces (Retail, Classic
---     Progression, Classic Era, custom builds) and legacy global fallbacks,
+--     Progression, Classic Era, custom builds) and older global-API fallbacks,
 --     and filters restricted/secret client values safely inside pcall/xpcall.
 
 local ADDON_NAME = "WoWState"
-local ADDON_VERSION = "1.0.0"
+local ADDON_VERSION = "1.1.0"
 
 WoWStateDB = WoWStateDB or {}
 local DB = WoWStateDB
@@ -22,8 +22,7 @@ DB.addonVersion = ADDON_VERSION
 DB.characters = DB.characters or {}
 DB.debug = DB.debug or {}
 DB.playtimeByChar = DB.playtimeByChar or {}
-DB.recipes = DB.recipes or { professions = {} }
-DB.recipes.professions = DB.recipes.professions or {}
+DB.recipesByChar = DB.recipesByChar or {}
 
 -- --------------------------------------------------------------------------- --
 -- Load stamp (must run first so the SV proves the addon file executed)
@@ -62,8 +61,8 @@ local timersArmed = false
 -- --------------------------------------------------------------------------- --
 local function safe(fn, ...)
   if type(fn) ~= "function" then return nil end
-  local ok, a, b, c, d, e, f, g, h, i, j = pcall(fn, ...)
-  if ok then return a, b, c, d, e, f, g, h, i, j end
+  local ok, a, b, c, d, e, f, g, h, i, j, k, l, m, n = pcall(fn, ...)
+  if ok then return a, b, c, d, e, f, g, h, i, j, k, l, m, n end
   return nil
 end
 
@@ -143,10 +142,81 @@ local function pnum(key, fn, ...)
   return plainNumber(probe(key, fn, ...))
 end
 
+local function nonEmptyString(v)
+  v = readable(v)
+  if type(v) == "string" and v ~= "" then return v end
+  return nil
+end
+
+local SLOT_NAMES = {
+  [0] = "Ammo", [1] = "Head", [2] = "Neck", [3] = "Shoulder", [4] = "Shirt",
+  [5] = "Chest", [6] = "Waist", [7] = "Legs", [8] = "Feet", [9] = "Wrist",
+  [10] = "Hands", [11] = "Finger1", [12] = "Finger2", [13] = "Trinket1",
+  [14] = "Trinket2", [15] = "Back", [16] = "MainHand", [17] = "OffHand",
+  [18] = "Ranged", [19] = "Tabard",
+}
+
+local QUALITY_NAMES = {
+  [0] = "Poor", [1] = "Common", [2] = "Uncommon", [3] = "Rare",
+  [4] = "Epic", [5] = "Legendary", [6] = "Artifact", [7] = "Heirloom",
+  [8] = "WoWToken",
+}
+
+local HEX_QUALITY = {
+  ["9d9d9d"] = 0, ["ffffff"] = 1, ["1eff00"] = 2, ["0070dd"] = 3,
+  ["a335ee"] = 4, ["ff8000"] = 5, ["e6cc80"] = 6, ["00ccff"] = 7,
+}
+
+local STANDING_NAMES = {
+  [1] = "Hated", [2] = "Hostile", [3] = "Unfriendly", [4] = "Neutral",
+  [5] = "Friendly", [6] = "Honored", [7] = "Revered", [8] = "Exalted",
+}
+
+local ATTR_NAMES = { "strength", "agility", "stamina", "intellect", "spirit" }
+
+local SPELL_SCHOOL_NAMES = {
+  [2] = "holy", [3] = "fire", [4] = "nature",
+  [5] = "frost", [6] = "shadow", [7] = "arcane",
+}
+
+local RESIST_SCHOOL_NAMES = {
+  [2] = "fire", [3] = "nature", [4] = "frost", [5] = "shadow", [6] = "arcane",
+}
+
 local function itemIdFromLink(link)
   if type(link) ~= "string" then return nil end
   local id = string.match(link, "item:(%d+)")
   return id and tonumber(id) or nil
+end
+
+local function itemNameFromLink(link)
+  if type(link) ~= "string" then return nil end
+  return nonEmptyString(string.match(link, "%[(.-)%]"))
+end
+
+local function itemQualityFromLink(link)
+  if type(link) ~= "string" then return nil end
+  local iq = string.match(link, "|cnIQ(%d+):")
+  if iq then return QUALITY_NAMES[tonumber(iq)] end
+  local hex = string.match(link, "|cff(%x%x%x%x%x%x)")
+  if hex then
+    local q = HEX_QUALITY[string.lower(hex)]
+    if q ~= nil then return QUALITY_NAMES[q] end
+  end
+  return nil
+end
+
+local function itemNameByID(itemID)
+  if not itemID then return nil end
+  if type(C_Item) == "table" and type(C_Item.GetItemNameByID) == "function" then
+    local name = nonEmptyString(safe(C_Item.GetItemNameByID, itemID))
+    if name then return name end
+  end
+  if type(GetItemInfo) == "function" then
+    local name = nonEmptyString(safe(GetItemInfo, itemID))
+    if name then return name end
+  end
+  return nil
 end
 
 local function countEntries(v)
@@ -161,15 +231,19 @@ local function hasData(v)
   return next(v) ~= nil
 end
 
+local function playerRealm()
+  return nonEmptyString(safe(GetRealmName)) or nonEmptyString(safe(GetNormalizedRealmName))
+end
+
 local function charKey()
-  local name = readable(safe(UnitName, "player"))
-  local realm = readable(safe(GetRealmName)) or ""
-  if type(name) == "string" and name ~= "" then
-    return name .. " - " .. realm
+  local name = nonEmptyString(safe(UnitName, "player"))
+  local realm = playerRealm()
+  if name then
+    return realm and (name .. " - " .. realm) or name
   end
   -- At logout the player unit can already be unavailable; never create a bogus key.
   if type(DB.lastKey) == "string" and DB.lastKey ~= "" then return DB.lastKey end
-  return "Unknown - " .. realm
+  return realm and ("Unknown - " .. realm) or "Unknown"
 end
 
 local function msNow()
@@ -202,8 +276,8 @@ end
 -- --------------------------------------------------------------------------- --
 local function collectIdentity(t)
   local c = {}
-  c.name = readable(safe(UnitName, "player"))
-  c.realm = readable(safe(GetRealmName))
+  c.name = nonEmptyString(safe(UnitName, "player"))
+  c.realm = playerRealm()
   local className, classFile = safe(UnitClass, "player")
   c.class, c.classFile = readable(className), readable(classFile)
   c.race = readable(safe(UnitRace, "player"))
@@ -255,84 +329,364 @@ local function collectLocation(t)
     end
   end
   local iname, itype, diffID, diffName = safe(GetInstanceInfo)
-  iname = readable(iname)
-  if iname then
+  iname, itype = nonEmptyString(iname), nonEmptyString(itype)
+  if iname and (itype == nil or itype == "none") then
+    -- Open world: GetInstanceInfo reports the continent, not an instance.
+    l.continent = iname
+  elseif iname then
     l.instance = {
       name = iname,
-      type = readable(itype),
+      type = itype,
       difficultyID = numOr(diffID),
-      difficultyName = readable(diffName),
+      difficultyName = nonEmptyString(diffName),
     }
   end
   t.location = l
+end
+
+local function containerNumSlots(bagID)
+  if type(C_Container) == "table" and type(C_Container.GetContainerNumSlots) == "function" then
+    return num(C_Container.GetContainerNumSlots, bagID)
+  end
+  return num(GetContainerNumSlots, bagID)
+end
+
+local function itemLevelFromLink(link)
+  if type(link) ~= "string" then return nil end
+  if type(C_Item) == "table" and type(C_Item.GetDetailedItemLevelInfo) == "function" then
+    local lvl = num(C_Item.GetDetailedItemLevelInfo, link)
+    if lvl then return lvl end
+  end
+  if type(GetDetailedItemLevelInfo) == "function" then
+    local lvl = num(GetDetailedItemLevelInfo, link)
+    if lvl then return lvl end
+  end
+  if type(C_Item) == "table" and type(C_Item.GetItemInfo) == "function" then
+    local _, _, _, lvl = safe(C_Item.GetItemInfo, link)
+    lvl = numOr(lvl)
+    if lvl then return lvl end
+  end
+  if type(GetItemInfo) == "function" then
+    local _, _, _, lvl = safe(GetItemInfo, link)
+    lvl = numOr(lvl)
+    if lvl then return lvl end
+  end
+  return nil
+end
+
+local function spellNameByID(spellID)
+  if not spellID then return nil end
+  if type(C_Spell) == "table" and type(C_Spell.GetSpellInfo) == "function" then
+    local info = safe(C_Spell.GetSpellInfo, spellID)
+    if type(info) == "table" then return readable(info.name) end
+  end
+  if type(GetSpellInfo) == "function" then
+    local name = safe(GetSpellInfo, spellID)
+    return readable(name)
+  end
+  return nil
+end
+
+local function collectPowerParts(fn, unit, noteKey)
+  if type(fn) ~= "function" then
+    note(noteKey, "MISSING")
+    return nil, nil
+  end
+  local ok, apBase, apPos, apNeg = pcall(fn, unit)
+  if not ok then
+    note(noteKey, "ERR:" .. tostring(apBase))
+    return nil, nil
+  end
+  local parts = {}
+  local total, n = 0, 0
+  local vals = { base = apBase, pos = apPos, neg = apNeg }
+  for k, v in pairs(vals) do
+    if isSecret(v) then
+      note(noteKey .. "." .. k, "secret")
+    elseif type(v) == "number" then
+      parts[k] = v
+      total = total + v
+      n = n + 1
+    else
+      note(noteKey .. "." .. k, type(v))
+    end
+  end
+  if n == 0 then
+    note(noteKey, 0, "nil")
+    return nil, nil
+  end
+  note(noteKey, n, total)
+  return total, parts
+end
+
+local SECONDARY_POWERS = {
+  { "comboPoints", "ComboPoints", 4, { ROGUE = true, DRUID = true } },
+  { "runes", "Runes", 5, { DEATHKNIGHT = true } },
+  { "soulShards", "SoulShards", 7, { WARLOCK = true } },
+  { "holyPower", "HolyPower", 9, { PALADIN = true } },
+  { "chi", "Chi", 12, { MONK = true } },
+  { "arcaneCharges", "ArcaneCharges", 16, { MAGE = true } },
+  { "essence", "Essence", 19, { EVOKER = true } },
+}
+
+local COMBAT_RATING_CONSTANTS = {
+  { "weaponSkill", "CR_WEAPON_SKILL" },
+  { "defenseSkill", "CR_DEFENSE_SKILL" },
+  { "dodge", "CR_DODGE" },
+  { "parry", "CR_PARRY" },
+  { "block", "CR_BLOCK" },
+  { "hitMelee", "CR_HIT_MELEE" },
+  { "hitRanged", "CR_HIT_RANGED" },
+  { "hitSpell", "CR_HIT_SPELL" },
+  { "critMelee", "CR_CRIT_MELEE" },
+  { "critRanged", "CR_CRIT_RANGED" },
+  { "critSpell", "CR_CRIT_SPELL" },
+  { "hasteMelee", "CR_HASTE_MELEE" },
+  { "hasteRanged", "CR_HASTE_RANGED" },
+  { "hasteSpell", "CR_HASTE_SPELL" },
+  { "expertise", "CR_EXPERTISE" },
+  { "armorPenetration", "CR_ARMOR_PENETRATION" },
+  { "mastery", "CR_MASTERY" },
+  { "versatilityDamageDone", "CR_VERSATILITY_DAMAGE_DONE" },
+  { "versatilityDamageTaken", "CR_VERSATILITY_DAMAGE_TAKEN" },
+  { "lifesteal", "CR_LIFESTEAL" },
+  { "avoidance", "CR_AVOIDANCE" },
+  { "speed", "CR_SPEED" },
+  { "resilienceCritTaken", "CR_RESILIENCE_CRIT_TAKEN" },
+  { "resiliencePlayerDamageTaken", "CR_RESILIENCE_PLAYER_DAMAGE_TAKEN" },
+}
+
+local function collectSecondaryPowers(s, classFile)
+  local enumPower = type(Enum) == "table" and type(Enum.PowerType) == "table" and Enum.PowerType or nil
+  local out = {}
+  for _, def in ipairs(SECONDARY_POWERS) do
+    local key, enumKey, fallbackID, classes = def[1], def[2], def[3], def[4]
+    if not classes or not classFile or classes[classFile] then
+      local pid = (enumPower and numOr(enumPower[enumKey])) or fallbackID
+      local pMax = num(UnitPowerMax, "player", pid)
+      if pMax and pMax > 0 and pid ~= s.powerType then
+        out[key] = {
+          current = num(UnitPower, "player", pid),
+          max = pMax,
+          powerType = pid,
+        }
+      end
+    end
+  end
+  if next(out) ~= nil then s.secondaryPowers = out end
+end
+
+local function collectCombatRatings()
+  if type(_G) ~= "table" then return nil end
+  if type(GetCombatRating) ~= "function" and type(GetCombatRatingBonus) ~= "function" then
+    return nil
+  end
+  local ratings = {}
+  for _, entry in ipairs(COMBAT_RATING_CONSTANTS) do
+    local id = plainNumber(_G[entry[2]])
+    if id then
+      local r = num(GetCombatRating, id)
+      local b = num(GetCombatRatingBonus, id)
+      if (r and r ~= 0) or (b and b ~= 0) then
+        ratings[entry[1]] = { rating = r, bonus = b }
+      end
+    end
+  end
+  if next(ratings) ~= nil then return ratings end
+  return nil
+end
+
+local function collectWeaponStats(s)
+  s.attackPower, s.attackPowerParts = collectPowerParts(UnitAttackPower, "player", "attackPower")
+  s.rangedAttackPower, s.rangedAttackPowerParts = collectPowerParts(UnitRangedAttackPower, "player", "rangedAttackPower")
+  s.rangedCrit = num(GetRangedCritChance)
+  s.rangedHaste = num(GetRangedHaste)
+
+  do
+    local rSpeed, rMin, rMax, rPos, rNeg, rPct = safe(UnitRangedDamage, "player")
+    rSpeed, rMin, rMax = numOr(rSpeed), numOr(rMin), numOr(rMax)
+    if rSpeed or rMin or rMax then
+      s.rangedDamage = {
+        speed = rSpeed, min = rMin, max = rMax,
+        posBuff = numOr(rPos), negBuff = numOr(rNeg), percent = numOr(rPct),
+      }
+    end
+  end
+
+  do
+    local mhMin, mhMax, ohMin, ohMax, pos, neg, pct = safe(UnitDamage, "player")
+    local mhSpeed, ohSpeed = safe(UnitAttackSpeed, "player")
+    local md = {
+      mainHandMin = numOr(mhMin), mainHandMax = numOr(mhMax),
+      offHandMin = numOr(ohMin), offHandMax = numOr(ohMax),
+      posBuff = numOr(pos), negBuff = numOr(neg), percent = numOr(pct),
+      mainHandSpeed = numOr(mhSpeed), offHandSpeed = numOr(ohSpeed),
+    }
+    if next(md) ~= nil then s.meleeDamage = md end
+  end
+
+  do
+    local mhExp, ohExp, rExp = safe(GetExpertise)
+    mhExp = numOr(mhExp)
+    if mhExp then
+      s.expertise = { mainHand = mhExp, offHand = numOr(ohExp), ranged = numOr(rExp) }
+    end
+  end
+  s.armorPenetration = num(GetArmorPenetration)
 end
 
 local function collectStats(t)
   local s = {}
   s.health = num(UnitHealth, "player")
   s.healthMax = pnum("UnitHealthMax", UnitHealthMax, "player")
-  s.powerType = num(UnitPowerType, "player")
+  local pt, pToken = safe(UnitPowerType, "player")
+  s.powerType = numOr(pt)
+  s.powerToken = readable(pToken)
   s.power = num(UnitPower, "player")
   s.powerMax = num(UnitPowerMax, "player")
+  local _, classFile = safe(UnitClass, "player")
+  collectSecondaryPowers(s, readable(classFile))
+
+  if type(GetAverageItemLevel) == "function" then
+    local overall, equipped, pvp = safe(GetAverageItemLevel)
+    local ilvl = { overall = numOr(overall), equipped = numOr(equipped), pvp = numOr(pvp) }
+    if next(ilvl) ~= nil then s.itemLevel = ilvl end
+  end
+
   s.attributes = {}
   for i = 1, 5 do
-    local base, eff
+    local base, eff, pos, neg
     if i == 1 then
-      base, eff = probe("UnitStat1", UnitStat, "player", i)
+      base, eff, pos, neg = probe("UnitStat1", UnitStat, "player", i)
     else
-      base, eff = safe(UnitStat, "player", i)
+      base, eff, pos, neg = safe(UnitStat, "player", i)
     end
     base, eff = numOr(base), numOr(eff)
-    if base then s.attributes[i] = { base = base, effective = eff } end
+    local attrName = ATTR_NAMES[i]
+    if base and attrName then
+      s.attributes[attrName] = {
+        base = base, effective = eff,
+        posBuff = numOr(pos), negBuff = numOr(neg),
+      }
+    end
   end
-  local _, armor = probe("UnitArmor", UnitArmor, "player")
+
+  local baseArmor, armor, _, posArmor, negArmor = probe("UnitArmor", UnitArmor, "player")
   s.armor = numOr(armor)
+  do
+    local ap
+    if numOr(negArmor) ~= nil then
+      ap = {
+        base = numOr(baseArmor), effective = s.armor,
+        posBuff = numOr(posArmor), negBuff = numOr(negArmor),
+      }
+    else
+      ap = {
+        base = numOr(baseArmor), effective = s.armor,
+        bonus = numOr(posArmor),
+      }
+    end
+    if next(ap) ~= nil then s.armorParts = ap end
+  end
+
+  do
+    local res = {}
+    for school = 2, 6 do
+      local rBase, rTotal, rBonus, rMinus = safe(UnitResistance, "player", school)
+      rBase, rTotal = numOr(rBase), numOr(rTotal)
+      local sName = RESIST_SCHOOL_NAMES[school]
+      if sName and (rTotal or rBase) then
+        res[sName] = {
+          base = rBase, total = rTotal,
+          bonus = numOr(rBonus), minus = numOr(rMinus),
+        }
+      end
+    end
+    if next(res) ~= nil then s.resistances = res end
+  end
+
+  do
+    local defBase, defMod = safe(UnitDefense, "player")
+    defBase = numOr(defBase)
+    if defBase then
+      local mod = numOr(defMod)
+      s.defense = { base = defBase, modifier = mod, total = defBase + (mod or 0) }
+    end
+  end
+  s.blockValue = num(GetShieldBlock)
+
   s.critChance = num(GetCritChance)
-  s.spellCrit = num(GetSpellCritChance)
+  do
+    local bySchool = {}
+    local firstSchoolCrit = nil
+    for school = 2, 7 do
+      local v = num(GetSpellCritChance, school)
+      local sName = SPELL_SCHOOL_NAMES[school]
+      if v and sName then
+        bySchool[sName] = v
+        if firstSchoolCrit == nil then firstSchoolCrit = v end
+      end
+    end
+    if next(bySchool) ~= nil then s.spellCritBySchool = bySchool end
+    s.spellCrit = firstSchoolCrit or num(GetSpellCritChance)
+  end
+  s.spellPenetration = num(GetSpellPenetration)
   s.hitModifier = num(GetHitModifier)
   s.spellHitModifier = num(GetSpellHitModifier)
+  s.haste = num(GetHaste)
   s.spellHaste = num(GetSpellHaste)
   s.meleeHaste = num(GetMeleeHaste)
+
+  do
+    local mEff, mCoeff = safe(GetMasteryEffect)
+    s.mastery = numOr(mEff) or num(GetMastery)
+    s.masteryBonus = numOr(mCoeff)
+  end
+
+  do
+    local crDmg = type(_G) == "table" and plainNumber(_G.CR_VERSATILITY_DAMAGE_DONE) or nil
+    local crTaken = type(_G) == "table" and plainNumber(_G.CR_VERSATILITY_DAMAGE_TAKEN) or nil
+    if crDmg then
+      local dmgBonus = num(GetCombatRatingBonus, crDmg)
+      local dmgExtra = num(GetVersatilityBonus, crDmg)
+      local takenBonus = crTaken and num(GetCombatRatingBonus, crTaken)
+      local takenExtra = crTaken and num(GetVersatilityBonus, crTaken)
+      local rating = num(GetCombatRating, crDmg)
+      local vers = {}
+      if dmgBonus or dmgExtra then vers.damageDone = (dmgBonus or 0) + (dmgExtra or 0) end
+      if takenBonus or takenExtra then vers.damageTaken = (takenBonus or 0) + (takenExtra or 0) end
+      if rating then vers.rating = rating end
+      if next(vers) ~= nil then s.versatility = vers end
+    end
+  end
+
+  s.leech = num(GetLifesteal)
+  s.avoidance = num(GetAvoidance)
+  s.speed = num(GetSpeed)
+  s.combatRatings = collectCombatRatings()
+
   s.manaRegenBase, s.manaRegenCasting = safe(GetManaRegen)
   s.manaRegenBase, s.manaRegenCasting = numOr(s.manaRegenBase), numOr(s.manaRegenCasting)
   s.spellBonusDamage = {}
   for school = 2, 7 do
     local v = num(GetSpellBonusDamage, school)
-    if v then s.spellBonusDamage[school] = v end
+    local sName = SPELL_SCHOOL_NAMES[school]
+    if v and sName then s.spellBonusDamage[sName] = v end
   end
   s.spellBonusHealing = num(GetSpellBonusHealing)
   s.dodge = num(GetDodgeChance)
   s.parry = num(GetParryChance)
   s.block = num(GetBlockChance)
 
-  -- Attack power components can individually be secret values; sum only plain numbers.
-  s.attackPower = nil
-  s.attackPowerParts = nil
+  collectWeaponStats(s)
+
   do
-    local ok, apBase, apPos, apNeg = pcall(UnitAttackPower, "player")
-    if ok then
-      local parts = {}
-      local total, n = 0, 0
-      local vals = { base = apBase, pos = apPos, neg = apNeg }
-      for k, v in pairs(vals) do
-        if isSecret(v) then
-          note("attackPower." .. k, "secret")
-        elseif type(v) == "number" then
-          parts[k] = v
-          total = total + v
-          n = n + 1
-        else
-          note("attackPower." .. k, type(v))
-        end
-      end
-      if n > 0 then
-        s.attackPower = total
-        s.attackPowerParts = parts
-      end
-      note("attackPower", n, total)
-    else
-      note("UnitAttackPower", "ERR:" .. tostring(apBase))
-    end
+    local curSpd, runSpd, flightSpd, swimSpd = safe(GetUnitSpeed, "player")
+    local spd = {
+      current = numOr(curSpd), run = numOr(runSpd),
+      flight = numOr(flightSpd), swim = numOr(swimSpd),
+    }
+    if next(spd) ~= nil then s.movementSpeed = spd end
   end
 
   t.stats = s
@@ -423,7 +777,7 @@ local function skillInfoRows(list, seen, allowExpand)
   return rows
 end
 
-local function legacySkillRows(list, seen)
+local function globalSkillRows(list, seen)
   if type(GetNumSkillLines) ~= "function" or type(GetSkillLineInfo) ~= "function" then
     note("GetNumSkillLines", "MISSING")
     return 0
@@ -456,8 +810,8 @@ local function collectSkills(t)
   local list, seen = {}, {}
   local si = skillInfoRows(list, seen, true)
   professionRows(list, seen)
-  local legacy = legacySkillRows(list, seen)
-  note("rows", "C_SkillInfo=" .. tostring(si) .. " legacy=" .. tostring(legacy) .. " total=" .. tostring(#list))
+  local globalRows = globalSkillRows(list, seen)
+  note("rows", "C_SkillInfo=" .. tostring(si) .. " global=" .. tostring(globalRows) .. " total=" .. tostring(#list))
   t.skills = list
 
   if type(C_SpellBook) == "table" and type(C_SpellBook.GetNumSpellBookSkillLines) == "function" then
@@ -623,6 +977,61 @@ local function collectTalents(t)
       end
     end
   end
+  if type(C_ClassTalents) == "table" and type(C_Traits) == "table" and type(C_ClassTalents.GetActiveConfigID) == "function" then
+    local configID = num(C_ClassTalents.GetActiveConfigID)
+    if configID then
+      out.configID = configID
+      if type(C_Traits.GenerateImportString) == "function" then
+        local imp = readable(safe(C_Traits.GenerateImportString, configID))
+        if type(imp) == "string" and imp ~= "" then out.loadoutString = imp end
+      end
+      if type(C_ClassTalents.GetActiveHeroTalentSpec) == "function" then
+        out.heroSpecID = num(C_ClassTalents.GetActiveHeroTalentSpec)
+      end
+      local cfgInfo = type(C_Traits.GetConfigInfo) == "function" and safe(C_Traits.GetConfigInfo, configID) or nil
+      if type(cfgInfo) == "table" then
+        out.loadoutName = readable(cfgInfo.name)
+        if type(cfgInfo.treeIDs) == "table" and type(C_Traits.GetTreeNodes) == "function" and type(C_Traits.GetNodeInfo) == "function" then
+          local nodes = {}
+          for _, treeID in ipairs(cfgInfo.treeIDs) do
+            local treeNodes = safe(C_Traits.GetTreeNodes, treeID)
+            if type(treeNodes) == "table" then
+              for _, nodeID in ipairs(treeNodes) do
+                if #nodes >= 200 then break end
+                local nInfo = safe(C_Traits.GetNodeInfo, configID, nodeID)
+                local ranks = type(nInfo) == "table" and (plainNumber(nInfo.activeRank) or plainNumber(nInfo.ranksPurchased) or plainNumber(nInfo.currentRank)) or nil
+                if ranks and ranks > 0 then
+                  local entryID = type(nInfo.activeEntry) == "table" and numOr(nInfo.activeEntry.entryID) or nil
+                  local spellID, entryName = nil, nil
+                  if entryID and type(C_Traits.GetEntryInfo) == "function" then
+                    local eInfo = safe(C_Traits.GetEntryInfo, configID, entryID)
+                    local defID = type(eInfo) == "table" and numOr(eInfo.definitionID) or nil
+                    if defID and type(C_Traits.GetDefinitionInfo) == "function" then
+                      local dInfo = safe(C_Traits.GetDefinitionInfo, defID)
+                      if type(dInfo) == "table" then
+                        spellID = numOr(dInfo.spellID) or numOr(dInfo.overriddenSpellID)
+                        entryName = readable(dInfo.overrideName) or spellNameByID(spellID)
+                      end
+                    end
+                  end
+                  nodes[#nodes + 1] = {
+                    nodeID = numOr(nodeID),
+                    entryID = entryID,
+                    spellID = spellID,
+                    name = entryName,
+                    rank = ranks,
+                    maxRanks = numOr(nInfo.maxRanks),
+                  }
+                end
+              end
+            end
+            if #nodes >= 200 then break end
+          end
+          if #nodes > 0 then out.nodes = nodes end
+        end
+      end
+    end
+  end
   out.unspentPoints = num(UnitCharacterPoints, "player")
   t.talents = out
 end
@@ -633,12 +1042,23 @@ local function collectActions(t)
     local atype, aid, asub = safe(GetActionInfo, slot)
     atype = readable(atype)
     if atype then
+      local numId = numOr(aid)
+      local text = nonEmptyString(safe(GetActionText, slot))
+      local name = nil
+      if atype == "spell" and numId then
+        name = spellNameByID(numId)
+      elseif atype == "item" and numId then
+        name = itemNameByID(numId)
+      elseif atype == "macro" then
+        name = text or (numId and nonEmptyString(safe(GetMacroInfo, numId)) or nil)
+      end
       acts[#acts + 1] = {
         slot = slot,
         type = atype,
-        id = numOr(aid) or readable(aid),
+        name = name,
+        id = numId or readable(aid),
         subType = readable(asub),
-        text = readable(safe(GetActionText, slot)),
+        text = text,
       }
     end
   end
@@ -654,8 +1074,15 @@ local function collectEquipment(t)
     if type(link) == "string" then
       local cur, max = safe(GetInventoryItemDurability, slot)
       eq[#eq + 1] = {
-        slot = slot, link = link, itemID = itemIdFromLink(link),
-        durability = numOr(cur), durabilityMax = numOr(max),
+        slot = slot,
+        slotName = SLOT_NAMES[slot],
+        name = itemNameFromLink(link),
+        quality = itemQualityFromLink(link),
+        link = link,
+        itemID = itemIdFromLink(link),
+        itemLevel = itemLevelFromLink(link),
+        durability = numOr(cur),
+        durabilityMax = numOr(max),
       }
     end
   end
@@ -663,12 +1090,7 @@ local function collectEquipment(t)
 end
 
 local function scanContainer(bagID, out)
-  local numSlots
-  if type(C_Container) == "table" and type(C_Container.GetContainerNumSlots) == "function" then
-    numSlots = num(C_Container.GetContainerNumSlots, bagID)
-  else
-    numSlots = num(GetContainerNumSlots, bagID)
-  end
+  local numSlots = containerNumSlots(bagID)
   if CUR then CUR["bag" .. bagID] = short(numSlots) end
   if type(numSlots) ~= "number" or numSlots == 0 then return end
   for slot = 1, numSlots do
@@ -681,12 +1103,20 @@ local function scanContainer(bagID, out)
         CUR["bag0slot1"] = type(info) == "table" and ("info:" .. short(info.hyperlink)) or short(info)
       end
     else
-      local _, cnt, _, _, _, _, legacyLink = safe(GetContainerItemInfo, bagID, slot)
-      link = readable(safe(GetContainerItemLink, bagID, slot)) or readable(legacyLink)
+      local _, cnt, _, _, _, _, infoLink = safe(GetContainerItemInfo, bagID, slot)
+      link = readable(safe(GetContainerItemLink, bagID, slot)) or readable(infoLink)
       count = numOr(cnt)
     end
     if type(link) == "string" then
-      out[#out + 1] = { bag = bagID, slot = slot, link = link, itemID = itemIdFromLink(link), count = count or 1 }
+      out[#out + 1] = {
+        bag = bagID,
+        slot = slot,
+        name = itemNameFromLink(link),
+        quality = itemQualityFromLink(link),
+        link = link,
+        itemID = itemIdFromLink(link),
+        count = count or 1,
+      }
     end
   end
 end
@@ -709,23 +1139,81 @@ local function collectBags(t)
   t.inventory = items
 
   if bankOpen then
-    local bankItems = {}
-    for _, bagID in ipairs({ -1, 6, 7, 8, 9, 10, 11 }) do scanContainer(bagID, bankItems) end
+    local bankItems, seenBankBags = {}, {}
+    local enumBags = type(Enum) == "table" and type(Enum.BagIndex) == "table" and Enum.BagIndex or nil
+    local bankBagIDs = { -1, 6, 7, 8, 9, 10, 11 }
+    if enumBags then
+      local i = 1
+      while i <= 20 and enumBags["CharacterBankTab_" .. i] ~= nil do
+        local tabID = numOr(enumBags["CharacterBankTab_" .. i])
+        if tabID then bankBagIDs[#bankBagIDs + 1] = tabID end
+        i = i + 1
+      end
+    end
+    for _, bagID in ipairs(bankBagIDs) do
+      if not seenBankBags[bagID] then
+        seenBankBags[bagID] = true
+        scanContainer(bagID, bankItems)
+      end
+    end
     t.bank = bankItems
     t.bankCaptured = true
     t.bankCapturedAt = time()
+
+    local reagentID = (enumBags and numOr(enumBags.Reagentbank)) or -3
+    local rSlots = containerNumSlots(reagentID)
+    if rSlots and rSlots > 0 then
+      local rItems = {}
+      scanContainer(reagentID, rItems)
+      t.reagentBank = rItems
+      t.reagentBankCaptured = true
+      t.reagentBankCapturedAt = time()
+    else
+      t.reagentBankCaptured = false
+    end
+
+    local warbandIDs = {}
+    if enumBags then
+      local i = 1
+      while i <= 20 and enumBags["AccountBankTab_" .. i] ~= nil do
+        local tabID = numOr(enumBags["AccountBankTab_" .. i])
+        if tabID then
+          local wSlots = containerNumSlots(tabID)
+          if wSlots and wSlots > 0 then warbandIDs[#warbandIDs + 1] = tabID end
+        end
+        i = i + 1
+      end
+    end
+    if #warbandIDs > 0 then
+      local wItems = {}
+      for _, bagID in ipairs(warbandIDs) do scanContainer(bagID, wItems) end
+      t.warbandBank = wItems
+      t.warbandBankCaptured = true
+      t.warbandBankCapturedAt = time()
+    else
+      t.warbandBankCaptured = false
+    end
   else
     t.bankCaptured = false
+    t.reagentBankCaptured = false
+    t.warbandBankCaptured = false
   end
 
   local bags, bySlot = {}, {}
   local found = 0
-  for bagID = 1, 6 do
+  for bagID = 1, 5 do
     local inv, source = bagInventorySlot(bagID)
     local link = inv and readable(safe(GetInventoryItemLink, "player", inv)) or nil
     if type(link) == "string" then
       found = found + 1
-      local entry = { bagID = bagID, invSlot = inv, link = link, itemID = itemIdFromLink(link), mapSource = source }
+      local entry = {
+        bagID = bagID,
+        invSlot = inv,
+        name = itemNameFromLink(link),
+        link = link,
+        itemID = itemIdFromLink(link),
+        mapSource = source,
+      }
       bags[#bags + 1] = entry
       bySlot[inv] = link
       note("bag" .. bagID, inv, short(link))
@@ -749,11 +1237,14 @@ local function collectQuests(t)
         local title = readable(info.title)
         local isComplete = readable(info.isComplete)
         if title then
+          local qid = numOr(info.questID)
+          local failed = qid and type(C_QuestLog.IsFailed) == "function" and readable(safe(C_QuestLog.IsFailed, qid)) == true
           quests[#quests + 1] = {
             title = title,
-            id = numOr(info.questID),
+            id = qid,
             level = numOr(info.level),
-            complete = (isComplete == 1 or isComplete == true) and 1 or 0,
+            complete = isComplete == 1 or isComplete == true,
+            failed = failed or nil,
             frequency = numOr(info.frequency),
             isBounty = readable(info.isBounty) and true or nil,
           }
@@ -767,11 +1258,13 @@ local function collectQuests(t)
       local title, level, _, isHeader, _, isComplete, _, questID = safe(GetQuestLogTitle, i)
       title = readable(title)
       if title and not readable(isHeader) then
+        isComplete = readable(isComplete)
         quests[#quests + 1] = {
           title = title,
           id = numOr(questID),
           level = numOr(level),
-          complete = readable(isComplete),
+          complete = isComplete == 1 or isComplete == true,
+          failed = (isComplete == -1) or nil,
         }
       end
     end
@@ -826,9 +1319,11 @@ local function collectReputations(t)
       local name, _, standing, barMin, barMax, barValue, _, _, isHeader = safe(GetFactionInfo, i)
       name = readable(name)
       if name then
+        local st = numOr(standing)
         reps[#reps + 1] = {
-          name = name, standing = numOr(standing), value = numOr(barValue),
-          min = numOr(barMin), max = numOr(barMax), isHeader = readable(isHeader) and true or false,
+          name = name, standing = st, standingName = st and STANDING_NAMES[st] or nil,
+          value = numOr(barValue), min = numOr(barMin), max = numOr(barMax),
+          isHeader = readable(isHeader) and true or false,
         }
       end
     end
@@ -839,10 +1334,12 @@ local function collectReputations(t)
     for i = 1, n do
       local d = safe(R.GetFactionDataByIndex, i)
       if type(d) == "table" and readable(d.name) then
+        local st = numOr(d.reaction)
         reps[#reps + 1] = {
-          name = readable(d.name), standing = numOr(d.reaction), value = numOr(d.currentStanding),
-          min = numOr(d.currentReactionThreshold), max = numOr(d.nextReactionThreshold),
-          factionID = numOr(d.factionID), isHeader = readable(d.isHeader) and true or false,
+          name = readable(d.name), standing = st, standingName = st and STANDING_NAMES[st] or nil,
+          value = numOr(d.currentStanding), min = numOr(d.currentReactionThreshold),
+          max = numOr(d.nextReactionThreshold), factionID = numOr(d.factionID),
+          isHeader = readable(d.isHeader) and true or false,
         }
       end
     end
@@ -971,6 +1468,212 @@ local function collectCollections(t)
   t.collections = col
 end
 
+local PVP_BRACKET_NAMES = {
+  [1] = "2v2", [2] = "3v3", [3] = "5v5", [4] = "RBG",
+  [7] = "Solo Shuffle", [9] = "Battleground Blitz",
+}
+
+local function vaultTypeName(tval)
+  if not tval then return nil end
+  if type(Enum) == "table" and type(Enum.WeeklyRewardChestThresholdType) == "table" then
+    for k, v in pairs(Enum.WeeklyRewardChestThresholdType) do
+      if v == tval then return k end
+    end
+  end
+  local fallback = { [1] = "Activities", [2] = "RankedPvP", [3] = "Raid", [6] = "World" }
+  return fallback[tval]
+end
+
+local function collectPvP(t)
+  local pvp = {}
+  if type(GetPVPLifetimeStats) == "function" then
+    local hk, dk, highRank = safe(GetPVPLifetimeStats)
+    pvp.honorableKills = numOr(hk)
+    pvp.dishonorableKills = numOr(dk)
+    pvp.highestRank = numOr(highRank)
+  end
+  if type(GetPVPSessionStats) == "function" then
+    local sHK, sDK = safe(GetPVPSessionStats)
+    pvp.sessionHK = numOr(sHK)
+    pvp.sessionDK = numOr(sDK)
+  end
+  if type(GetPVPYesterdayStats) == "function" then
+    local yHK, yDK, yContrib = safe(GetPVPYesterdayStats)
+    pvp.yesterdayHK = numOr(yHK)
+    pvp.yesterdayDK = numOr(yDK)
+    pvp.yesterdayContribution = numOr(yContrib)
+  end
+  if type(UnitPVPRank) == "function" then
+    local rank = num(UnitPVPRank, "player")
+    if rank and rank > 0 and type(GetPVPRankInfo) == "function" then
+      local rName, rNum = safe(GetPVPRankInfo, rank)
+      pvp.rankName = readable(rName)
+      pvp.rankNumber = numOr(rNum)
+    end
+  end
+  pvp.rankProgress = num(GetPVPRankProgress)
+  pvp.honorLevel = num(UnitHonorLevel, "player")
+  pvp.honor = num(UnitHonor, "player")
+  pvp.honorMax = num(UnitHonorMax, "player")
+
+  if type(GetPersonalRatedInfo) == "function" then
+    local brackets = {}
+    for _, bracket in ipairs({ 1, 2, 3, 4, 7, 9 }) do
+      local rating, seasonBest, weeklyBest, seasonPlayed, seasonWon, weeklyPlayed, weeklyWon = safe(GetPersonalRatedInfo, bracket)
+      local rNum, spNum = numOr(rating), numOr(seasonPlayed)
+      if (rNum and rNum > 0) or (spNum and spNum > 0) then
+        brackets[#brackets + 1] = {
+          bracket = bracket,
+          bracketName = PVP_BRACKET_NAMES[bracket],
+          rating = rNum,
+          seasonBest = numOr(seasonBest),
+          weeklyBest = numOr(weeklyBest),
+          seasonPlayed = spNum,
+          seasonWon = numOr(seasonWon),
+          weeklyPlayed = numOr(weeklyPlayed),
+          weeklyWon = numOr(weeklyWon),
+        }
+      end
+    end
+    if #brackets > 0 then pvp.ratedBrackets = brackets end
+  end
+
+  t.pvp = next(pvp) ~= nil and pvp or nil
+end
+
+local function collectEndgame(t)
+  local eg = {}
+  if type(GetNumSavedInstances) == "function" and type(GetSavedInstanceInfo) == "function" then
+    local n = num(GetNumSavedInstances) or 0
+    local lockouts = {}
+    for i = 1, n do
+      local name, id, reset, diff, locked, extended, _, isRaid, maxPlayers, diffName, numEnc, encProg = safe(GetSavedInstanceInfo, i)
+      name = readable(name)
+      local resetSec = numOr(reset)
+      local isLocked = readable(locked) and true or false
+      local isExt = readable(extended) and true or false
+      if name and (isLocked or isExt or (resetSec and resetSec > 0)) then
+        lockouts[#lockouts + 1] = {
+          name = name,
+          id = numOr(id),
+          resetSec = resetSec,
+          difficulty = numOr(diff),
+          difficultyName = nonEmptyString(diffName),
+          locked = isLocked,
+          extended = isExt,
+          isRaid = readable(isRaid) and true or false,
+          maxPlayers = numOr(maxPlayers),
+          numEncounters = numOr(numEnc),
+          encounterProgress = numOr(encProg),
+        }
+      end
+    end
+    if #lockouts > 0 then eg.lockouts = lockouts end
+  end
+
+  if type(GetNumSavedWorldBosses) == "function" and type(GetSavedWorldBossInfo) == "function" then
+    local n = num(GetNumSavedWorldBosses) or 0
+    local bosses = {}
+    for i = 1, n do
+      local name, id, reset = safe(GetSavedWorldBossInfo, i)
+      name = readable(name)
+      if name then
+        bosses[#bosses + 1] = { name = name, id = numOr(id), resetSec = numOr(reset) }
+      end
+    end
+    if #bosses > 0 then eg.worldBosses = bosses end
+  end
+
+  do
+    local mp = {}
+    if type(C_ChallengeMode) == "table" then
+      mp.overallScore = num(C_ChallengeMode.GetOverallDungeonScore)
+    end
+    if type(C_MythicPlus) == "table" then
+      local mapID = num(C_MythicPlus.GetOwnedKeystoneChallengeMapID) or num(C_MythicPlus.GetOwnedKeystoneMapID)
+      local level = num(C_MythicPlus.GetOwnedKeystoneLevel)
+      if mapID or level then
+        local kName = nil
+        if mapID and type(C_ChallengeMode) == "table" and type(C_ChallengeMode.GetMapUIInfo) == "function" then
+          kName = readable(safe(C_ChallengeMode.GetMapUIInfo, mapID))
+        end
+        mp.keystone = { mapID = mapID, name = kName, level = level }
+      end
+      if type(C_MythicPlus.GetRunHistory) == "function" then
+        local runs = safe(C_MythicPlus.GetRunHistory, false, true)
+        if type(runs) == "table" then mp.weeklyRuns = #runs end
+      end
+    end
+    local hasMP = (mp.overallScore and mp.overallScore > 0) or mp.keystone ~= nil
+      or (mp.weeklyRuns and mp.weeklyRuns > 0)
+    if hasMP then eg.mythicPlus = mp end
+  end
+
+  if type(C_WeeklyRewards) == "table" then
+    local gv = {}
+    gv.hasAvailableRewards = readable(safe(C_WeeklyRewards.HasAvailableRewards))
+    if type(C_WeeklyRewards.GetActivities) == "function" then
+      local raw = safe(C_WeeklyRewards.GetActivities)
+      if type(raw) == "table" and #raw > 0 then
+        local acts = {}
+        for _, a in ipairs(raw) do
+          if type(a) == "table" then
+            local actType = numOr(a.type)
+            acts[#acts + 1] = {
+              type = actType,
+              typeName = vaultTypeName(actType),
+              index = numOr(a.index),
+              threshold = numOr(a.threshold),
+              progress = numOr(a.progress),
+              level = numOr(a.level),
+            }
+          end
+        end
+        if #acts > 0 then gv.activities = acts end
+      end
+    end
+    if gv.activities or gv.hasAvailableRewards == true then eg.greatVault = gv end
+  end
+
+  t.endgame = next(eg) ~= nil and eg or nil
+end
+
+local function collectPet(t)
+  if not readable(safe(UnitExists, "pet")) then
+    t.pet = nil
+    return
+  end
+  local pet = {}
+  pet.name = readable(safe(UnitName, "pet"))
+  pet.family = readable(safe(UnitCreatureFamily, "pet"))
+  pet.creatureType = readable(safe(UnitCreatureType, "pet"))
+  pet.level = num(UnitLevel, "pet")
+  pet.health = num(UnitHealth, "pet")
+  pet.healthMax = num(UnitHealthMax, "pet")
+  pet.power = num(UnitPower, "pet")
+  pet.powerMax = num(UnitPowerMax, "pet")
+  if type(GetPetExperience) == "function" then
+    local curXP, nextXP = safe(GetPetExperience)
+    pet.xp = numOr(curXP)
+    pet.xpMax = numOr(nextXP)
+  end
+  if type(GetPetHappiness) == "function" then
+    local hap, dmgPct, loyaltyRate = safe(GetPetHappiness)
+    pet.happiness = numOr(hap)
+    pet.damagePct = numOr(dmgPct)
+    pet.loyaltyRate = numOr(loyaltyRate)
+  end
+  if type(GetPetLoyalty) == "function" then
+    pet.loyalty = readable(safe(GetPetLoyalty))
+  end
+  pet.attackPower, pet.attackPowerParts = collectPowerParts(UnitAttackPower, "pet", "petAttackPower")
+  do
+    local _, armor = safe(UnitArmor, "pet")
+    pet.armor = numOr(armor)
+  end
+  t.pet = next(pet) ~= nil and pet or nil
+end
+
 local function collectProbe(t)
   local T = C_TradeSkillUI
   local C = C_Container
@@ -1017,6 +1720,23 @@ local function collectProbe(t)
     GetNumTalentTabs = type(GetNumTalentTabs) == "function",
     GetTalentInfo = type(GetTalentInfo) == "function",
     GetSpecialization = type(GetSpecialization) == "function",
+    GetAverageItemLevel = type(GetAverageItemLevel) == "function",
+    GetMasteryEffect = type(GetMasteryEffect) == "function",
+    GetHaste = type(GetHaste) == "function",
+    GetLifesteal = type(GetLifesteal) == "function",
+    GetAvoidance = type(GetAvoidance) == "function",
+    GetSpeed = type(GetSpeed) == "function",
+    UnitResistance = type(UnitResistance) == "function",
+    UnitDefense = type(UnitDefense) == "function",
+    GetPVPLifetimeStats = type(GetPVPLifetimeStats) == "function",
+    GetNumSavedInstances = type(GetNumSavedInstances) == "function",
+    C_ClassTalents = type(C_ClassTalents) == "table",
+    C_Traits = type(C_Traits) == "table",
+    C_ChallengeMode = type(C_ChallengeMode) == "table",
+    C_MythicPlus = type(C_MythicPlus) == "table",
+    C_WeeklyRewards = type(C_WeeklyRewards) == "table",
+    C_Item = type(C_Item) == "table",
+    C_Spell = type(C_Spell) == "table",
     UnitAura = type(UnitAura) == "function",
     UnitAttackPower = type(UnitAttackPower) == "function",
     issecretvalue = type(issecretvalue) == "function",
@@ -1043,7 +1763,7 @@ local function currentProfession()
       local info = safe(T.GetBaseProfessionInfo)
       if type(info) == "table" then
         diag.base = true
-        local name = readable(info.professionName) or readable(info.name) or readable(info.displayName)
+        local name = nonEmptyString(info.professionName) or nonEmptyString(info.name) or nonEmptyString(info.displayName)
         local id = numOr(info.professionID) or numOr(info.skillLineID) or numOr(info.skillLine)
         if name or id then return name, id, diag end
       else
@@ -1056,10 +1776,16 @@ local function currentProfession()
     end
   end
   if type(GetTradeSkillLine) == "function" then
-    local line = readable(safe(GetTradeSkillLine))
-    if type(line) == "string" and line ~= "" then diag.classic = true; return line, nil, diag end
+    local line = nonEmptyString(safe(GetTradeSkillLine))
+    if line then diag.classic = true; return line, nil, diag end
   end
   return nil, nil, diag
+end
+
+local function saveProfessionRecipes(key, entry)
+  local ck = charKey()
+  DB.recipesByChar[ck] = DB.recipesByChar[ck] or {}
+  DB.recipesByChar[ck][key] = entry
 end
 
 local function captureRecipes(reason)
@@ -1073,52 +1799,52 @@ local function captureRecipes(reason)
       if type(got) == "table" then ids = got end
     end
     if type(ids) == "table" then
+      if not line and not lineID then return end
       local list = {}
+      local total = #ids
       for _, rid in ipairs(ids) do
         local info = type(T.GetRecipeInfo) == "function" and safe(T.GetRecipeInfo, rid) or nil
-        if type(info) == "table" then
+        if type(info) == "table" and readable(info.learned) == true then
           list[#list + 1] = {
-            id = numOr(rid),
-            name = readable(info.name),
-            learned = readable(info.learned) and true or false,
-            skillLine = numOr(info.skillLineID) or numOr(info.skillLine),
-            recipeID = numOr(info.recipeID),
+            id = numOr(info.recipeID) or numOr(rid),
+            name = nonEmptyString(info.name),
           }
-        else
-          local numRid = numOr(rid)
-          if numRid then list[#list + 1] = { id = numRid } end
         end
       end
-      local key = line or (lineID and ("skillLine:" .. tostring(lineID))) or "unknown"
-      DB.recipes.professions[key] = {
+      local key = line or ("skillLine:" .. tostring(lineID))
+      saveProfessionRecipes(key, {
         capturedAt = result.at,
         capturedAtText = result.atText,
         skillLineID = lineID,
         api = "C_TradeSkillUI.GetAllRecipeIDs",
+        learnedCount = #list,
+        totalAvailable = total,
         recipes = list,
-      }
-      DB.recipes.capturedAt = result.at
+      })
       result.ok = true
       result.count = #list
+      result.totalAvailable = total
       result.profession = key
     elseif type(GetNumTradeSkills) == "function" and type(GetTradeSkillInfo) == "function" then
       local n = num(GetNumTradeSkills) or 0
       local list = {}
       for i = 1, n do
         local name, stype = safe(GetTradeSkillInfo, i)
-        name, stype = readable(name), readable(stype)
-        if name and stype ~= "header" then list[#list + 1] = { name = name, type = stype } end
+        name, stype = nonEmptyString(name), nonEmptyString(stype)
+        if name and stype ~= "header" then list[#list + 1] = { name = name } end
       end
       if line then
-        DB.recipes.professions[line] = {
+        saveProfessionRecipes(line, {
           capturedAt = result.at,
           capturedAtText = result.atText,
           api = "GetTradeSkillInfo",
+          learnedCount = #list,
+          totalAvailable = #list,
           recipes = list,
-        }
-        DB.recipes.capturedAt = result.at
+        })
         result.ok = true
         result.count = #list
+        result.totalAvailable = #list
         result.profession = line
       end
     end
@@ -1154,7 +1880,7 @@ local KEEP_SECTIONS = {
   "spellbook", "knownSpellIDs", "spellbookLines", "skills", "inventory", "equipment",
   "equippedBags", "equippedBagsBySlot", "equippedBagCount", "reputations", "talents",
   "actionBars", "buffs", "debuffs", "questLog", "questsCompleted", "currencies",
-  "collections", "macros",
+  "collections", "macros", "pvp", "endgame", "pet",
 }
 -- Sections whose complete emptiness is implausible mid-session.
 local CORE_SECTIONS = {
@@ -1174,7 +1900,9 @@ local function sectionHasData(sec, v)
     if type(v) ~= "table" then return false end
     local hasTabs = type(v.tabs) == "table" and #v.tabs > 0
     local hasSpec = type(v.specialization) == "table" and v.specialization.name ~= nil
-    return hasTabs or hasSpec
+    local hasLoadout = type(v.loadoutString) == "string" and v.loadoutString ~= ""
+    local hasNodes = type(v.nodes) == "table" and #v.nodes > 0
+    return hasTabs or hasSpec or hasLoadout or hasNodes
   end
   return hasData(v)
 end
@@ -1183,7 +1911,9 @@ local function sectionSize(sec, v)
   if type(v) ~= "table" then return 0 end
   if sec == "talents" then
     if type(v.tabs) == "table" and #v.tabs > 0 then return #v.tabs end
+    if type(v.nodes) == "table" and #v.nodes > 0 then return #v.nodes end
     if type(v.specialization) == "table" and v.specialization.name ~= nil then return 1 end
+    if type(v.loadoutString) == "string" and v.loadoutString ~= "" then return 1 end
     return 0
   end
   if MAP_SECTIONS[sec] then
@@ -1240,11 +1970,21 @@ local function mergeKeepLastGood(t, prev, degraded)
     t.equippedBagCount = #t.equippedBags
   end
 
-  -- Preserve the most recent bank snapshot across collects when the bank is closed
+  -- Preserve the most recent bank snapshots across collects when the bank is closed
   -- without marking the snapshot partial.
-  if not bankOpen and t.bank == nil and type(prev.bank) == "table" then
-    t.bank = prev.bank
-    t.bankCapturedAt = plainNumber(prev.bankCapturedAt)
+  if not bankOpen then
+    if t.bank == nil and type(prev.bank) == "table" then
+      t.bank = prev.bank
+      t.bankCapturedAt = plainNumber(prev.bankCapturedAt)
+    end
+    if t.reagentBank == nil and type(prev.reagentBank) == "table" then
+      t.reagentBank = prev.reagentBank
+      t.reagentBankCapturedAt = plainNumber(prev.reagentBankCapturedAt)
+    end
+    if t.warbandBank == nil and type(prev.warbandBank) == "table" then
+      t.warbandBank = prev.warbandBank
+      t.warbandBankCapturedAt = plainNumber(prev.warbandBankCapturedAt)
+    end
   end
 
   local c, pc = t.character, prev.character
@@ -1280,7 +2020,7 @@ local function mergeKeepLastGood(t, prev, degraded)
       if pvNum and pvNum > 0 and missing then
         s[k] = pvNum
         keptScalars[#keptScalars + 1] = "stats." .. tostring(k)
-      elseif type(pv) == "table" and next(pv) ~= nil and (tableMissing and (degraded or nv == nil)) then
+      elseif type(pv) == "table" and next(pv) ~= nil and (tableMissing and (degraded or (nv == nil and k ~= "combatRatings" and k ~= "secondaryPowers"))) then
         s[k] = pv
         keptScalars[#keptScalars + 1] = "stats." .. tostring(k)
       end
@@ -1329,6 +2069,7 @@ local SECTIONS = {
   { "actions", collectActions }, { "equipment", collectEquipment }, { "bags", collectBags },
   { "quests", collectQuests }, { "reputations", collectReputations }, { "currencies", collectCurrencies },
   { "buffs", collectBuffs }, { "macros", collectMacros }, { "collections", collectCollections },
+  { "pvp", collectPvP }, { "endgame", collectEndgame }, { "pet", collectPet },
   { "probe", collectProbe },
 }
 
@@ -1557,7 +2298,6 @@ local function handleEvent(event, arg1, arg2)
       local pt = { totalSec = totalSec, levelSec = levelSec, capturedAt = time() }
       local key = charKey()
       DB.playtimeByChar[key] = pt
-      DB.playtime = pt
       if type(DB.characters[key]) == "table" and type(DB.characters[key].character) == "table" then
         DB.characters[key].character.playtime = pt
       end
@@ -1622,7 +2362,7 @@ local WOWSTATE_EVENTS = {
   "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "BAG_UPDATE_DELAYED", "QUEST_LOG_UPDATE", "PLAYER_MONEY",
   "PLAYER_EQUIPMENT_CHANGED", "ZONE_CHANGED_NEW_AREA", "TIME_PLAYED_MSG",
   "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
-  "CHARACTER_POINTS_CHANGED",
+  "CHARACTER_POINTS_CHANGED", "UPDATE_INSTANCE_INFO", "UNIT_PET", "PLAYER_TALENT_UPDATE",
 }
 local regOK, regFailed = 0, {}
 for _, ev in ipairs(WOWSTATE_EVENTS) do

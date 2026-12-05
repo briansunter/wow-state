@@ -2,16 +2,15 @@
 
 **WoWState** (`wow-state`) is a lightweight, zero-UI World of Warcraft addon and stdlib-only Python toolkit that exports your full character state to `SavedVariables` (`WoWStateDB`) so external tools, scripts, and AI assistants can inspect and archive it outside the game.
 
-**Downloads & Directories:** [CurseForge](https://www.curseforge.com/wow/addons/wowstate) · [Wago Addons](https://addons.wago.io/addons/wowstate) · [WoWInterface](https://www.wowinterface.com/downloads/info27347-WoWState.html) · [GitHub Releases](https://github.com/briansunter/wow-state/releases/latest)
+**Downloads & Directories:** [PyPI](https://pypi.org/project/wow-state/) · [CurseForge](https://www.curseforge.com/wow/addons/wowstate) · [Wago Addons](https://addons.wago.io/addons/wowstate) · [WoWInterface](https://www.wowinterface.com/downloads/info27347-WoWState.html) · [GitHub Releases](https://github.com/briansunter/wow-state/releases/latest)
 
 ## Features
 
-- **Full character snapshot**: identity, `/played` time, location/coordinates/instance, stats, weapon & profession skills, spellbook, talents & Retail specialization, action bars, equipped gear, carried bags, bank contents, active & completed quests, reputations, currencies, buffs/debuffs, macros, mounts, and achievement points.
+- **Full character snapshot**: identity, `/played` time, location/coordinates/instance, item level, secondary/tertiary/ranged/resistance/weapon/movement stats, combat ratings, weapon & profession skills, spellbook, talents & Retail spec/loadouts, action bars, equipped gear (with per-slot iLvl), carried bags, bank/Reagent/Warband contents, active & completed quests, reputations, currencies, buffs/debuffs, macros, mounts/achievements, PvP stats/ratings, instance lockouts/Mythic+/Great Vault, and active pet state.
 - **Self-healing & resilient**: every collector section runs inside `xpcall`; `Collect()` is `pcall`-guarded with re-entrancy protection, scheduled timers, and a 30s/180s `OnUpdate` watchdog.
 - **Keep-last-good merge**: torn-down logout or early-login collects never overwrite populated character sections with empty/zeroed state, and restricted/secret client values are safely ignored.
-- **Multi-flavor TOC support**: ships with multi-TOC manifests for Retail (`Mainline`), Mists of Pandaria Classic (`Mists`), Cataclysm Classic (`Cata`), TBC Classic (`TBC`), Classic Era (`Vanilla`), and custom `16001` builds.
+- **Multi-flavor TOC support**: ships with a multi-flavor `## Interface:` manifest for Retail (`Mainline`), Mists of Pandaria Classic (`Mists`), Cataclysm Classic (`Cata`), TBC Classic (`TBC`), Classic Era (`Vanilla`), and custom `16001` builds.
 - **Zero-dependency Python CLI & archiver**: parses WoW's Lua `SavedVariables` (including `\ddd` UTF-8 byte escapes and long strings) using only Python's standard library, with auto-discovery, `--summary`, `--section`, `--arrays`, and idempotent snapshot archiving with JSON sidecars.
-- **Backward-compatible**: the Python parser and reader continue to read legacy `MuseStateDB` through `MuseState6DB` files seamlessly.
 - **Project-local AI skill**: includes `.agents/skills/wow-state/` so coding assistants in this repo know how to discover, query, and interpret character snapshots.
 
 ## Installation
@@ -37,19 +36,25 @@ Or specify your AddOns directory explicitly:
 sh scripts/install.sh --addons "/path/to/World of Warcraft/_retail_/Interface/AddOns"
 ```
 
-Pass `--remove-legacy` if upgrading from older `MuseState*` / `MuseProbe` addon folders.
+### 2. Run or Install the Python CLI
 
-### 2. Install the Python CLI (optional)
-
-`wow-state` uses only the Python 3.10+ standard library. You can install the CLI tools (`wow-state` and `wow-state-archive`) with `pip` or `pipx`:
+`wow-state` uses only the Python 3.10+ standard library. Run it directly with `uvx` (zero install):
 
 ```sh
-pip install .
+uvx wow-state
+uvx wow-state --only character,stats,equipment
 ```
 
-Or run directly from the repository without installing:
+Or install `wow-state` and `wow-state-archive` from PyPI:
+
 ```sh
-PYTHONPATH=src python3 -m wow_state --summary
+pip install wow-state
+# or: uv tool install wow-state / pipx install wow-state
+```
+
+Or run directly from a source checkout:
+```sh
+PYTHONPATH=src python3 -m wow_state
 ```
 
 ## In-Game Slash Commands
@@ -63,30 +68,32 @@ PYTHONPATH=src python3 -m wow_state --summary
 ### Inspect SavedVariables (`wow-state`)
 
 ```sh
-# Discover SavedVariables files on this machine
-wow-state --discover
+# Print a compact AI-ready JSON digest for the latest character (default)
+wow-state
+wow-state --only character,stats,equipment
+wow-state --character "Lyra" --indent 2
+wow-state --all
 
-# List characters in the SavedVariables file
+# Discover SavedVariables files or list characters
+wow-state --discover
 wow-state --list
 
-# Print a compact human-readable summary of the latest character
+# Print a compact human-readable summary
 wow-state --summary
-
-# Target a specific character or summarize all characters
 wow-state --summary --character "Lyra"
 wow-state --summary --all
 
-# Query a single section as clean JSON arrays
-wow-state --section inventory --arrays
-wow-state --section equipment --arrays
-wow-state --section questLog --arrays
+# Query a single raw section as clean JSON arrays
+wow-state --section inventory
+wow-state --section equipment
+wow-state --section questLog
 
-# Dump the entire parsed SavedVariables file as JSON
-wow-state --arrays path/to/SavedVariables/WoWState.lua
+# Dump the entire raw parsed SavedVariables file as JSON
+wow-state --raw path/to/SavedVariables/WoWState.lua
 ```
 
 Environment variables:
-- `WOW_STATE_SV`: explicit path to `WoWState.lua` (also supports legacy `MUSESTATE_SV`)
+- `WOW_STATE_SV`: explicit path to `WoWState.lua`
 - `WOW_DIR`: additional World of Warcraft root directory to scan during `--discover`
 
 ### Archive Snapshot History (`wow-state-archive`)

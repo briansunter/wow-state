@@ -10,6 +10,7 @@ import os
 import sys
 from pathlib import Path
 
+from . import __version__
 from .discovery import resolve_sv_path
 from .parser import (
     LuaTableParser,
@@ -132,6 +133,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="wow-state-archive",
         description="Archive changed WoWState SavedVariables snapshots + JSON sidecars.",
+    )
+    ap.add_argument(
+        "-V", "--version", action="version", version=f"%(prog)s {__version__}",
     )
     ap.add_argument(
         "--source", default=None,

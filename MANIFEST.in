@@ -1,0 +1,10 @@
+include LICENSE README.md pyproject.toml
+recursive-include src *.py
+recursive-include tests *.py *.lua
+prune history
+prune dist
+prune WoWState
+prune extras
+prune scripts
+prune .agents
+global-exclude *.pyc __pycache__ .DS_Store

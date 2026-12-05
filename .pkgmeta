@@ -14,5 +14,6 @@ ignore:
   - src
   - tests
   - .gitignore
+  - MANIFEST.in
   - pyproject.toml
   - README.md

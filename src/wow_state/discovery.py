@@ -9,15 +9,7 @@ from pathlib import Path
 
 from .parser import SVError
 
-SV_FILENAMES = (
-    "WoWState.lua",
-    "MuseState6.lua",
-    "MuseState5.lua",
-    "MuseState4.lua",
-    "MuseState3.lua",
-    "MuseState2.lua",
-    "MuseState.lua",
-)
+SV_FILENAMES = ("WoWState.lua",)
 
 WOW_FLAVORS = (
     "_retail_",
@@ -67,7 +59,7 @@ def _candidate_wow_roots(extra_roots: list[Path] | None = None) -> list[Path]:
 
 
 def discover_sv_files(extra_roots: list[Path] | None = None) -> list[Path]:
-    """Find WoWState (or legacy MuseState*) SavedVariables files, newest first."""
+    """Find WoWState SavedVariables files, newest first."""
     found: list[tuple[float, Path]] = []
     seen: set[Path] = set()
 
@@ -114,10 +106,9 @@ def resolve_sv_path(explicit: str | None = None) -> Path:
     if explicit:
         return Path(explicit).expanduser()
 
-    for env_name in ("WOW_STATE_SV", "MUSESTATE_SV"):
-        val = os.environ.get(env_name)
-        if val:
-            return Path(val).expanduser()
+    env_sv = os.environ.get("WOW_STATE_SV")
+    if env_sv:
+        return Path(env_sv).expanduser()
 
     discovered = discover_sv_files()
     if discovered:

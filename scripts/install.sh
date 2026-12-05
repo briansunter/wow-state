@@ -6,15 +6,13 @@ set -eu
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 SRC="$HERE/WoWState"
 ADDONS="${WOW_ADDONS_DIR:-}"
-REMOVE_LEGACY=0
 
 usage() {
   cat <<'EOF'
-Usage: scripts/install.sh [--addons DIR] [--remove-legacy]
+Usage: scripts/install.sh [--addons DIR]
 
 Options:
   --addons DIR       Target Interface/AddOns directory (or set WOW_ADDONS_DIR)
-  --remove-legacy    Remove superseded MuseState3/4/5/6/MuseProbe folders if present
   -h, --help         Show this help message
 EOF
 }
@@ -25,10 +23,6 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || { echo "install.sh: --addons requires a directory argument" >&2; exit 2; }
       ADDONS="$2"
       shift 2
-      ;;
-    --remove-legacy)
-      REMOVE_LEGACY=1
-      shift
       ;;
     -h|--help)
       usage
@@ -112,15 +106,6 @@ done
 if [ -f "$HERE/LICENSE" ]; then
   cp "$HERE/LICENSE" "$DEST/LICENSE"
   chmod 644 "$DEST/LICENSE"
-fi
-
-if [ "$REMOVE_LEGACY" -eq 1 ]; then
-  for legacy in MuseState MuseState2 MuseState3 MuseState4 MuseState5 MuseState6 MuseProbe; do
-    if [ -d "${ADDONS:?}/$legacy" ]; then
-      rm -rf "${ADDONS:?}/$legacy"
-      echo "Removed legacy addon folder: $ADDONS/$legacy"
-    fi
-  done
 fi
 
 status=0

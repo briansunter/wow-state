@@ -14,7 +14,6 @@ from wow_state.reader import _fmt_gold, format_summary, main, select_character
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 SAMPLE_SV = FIXTURES / "wowstate_sample.lua"
-LEGACY_SV = FIXTURES / "legacy_musestate.lua"
 
 
 def test_fmt_gold_positive_zero_and_negative() -> None:
@@ -24,21 +23,25 @@ def test_fmt_gold_positive_zero_and_negative() -> None:
     assert _fmt_gold(None) == "n/a"
 
 
-def test_cli_summary_sample_and_legacy(capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_summary_sample(capsys: pytest.CaptureFixture[str]) -> None:
     rc = main(["--summary", str(SAMPLE_SV)])
     assert rc == 0
     out = capsys.readouterr().out
     assert "=== WoWStateDB snapshot: Lyra - Azeroth ===" in out
     assert "Spec        : Frost (DAMAGER)" in out
+    assert "Loadout     : Raid Frost" in out
+    assert "Item level  : 612.50 equipped / 615.00 overall" in out
+    assert "Stats       : HP 252 | Armor 232 | Crit 3.09% / Spell 4.70% | Haste 7.25% | Mastery 18.40% | Vers 3.70%" in out
+    assert "Attributes  : Str 25 | Agi 33 | Sta 30 | Int 50 | Spi 40" in out
+    assert "  - Chest: Patchwork Armor (iLvl 18)" in out
     assert "Bank        : 1 stacks -> 1 distinct itemIDs, 20 items total" in out
+    assert "Reagent bank: 1 stacks -> 1 distinct itemIDs, 10 items total" in out
+    assert "Warband bank: 1 stacks -> 1 distinct itemIDs, 5 items total" in out
+    assert "PvP         : 1234 HKs | Honor level 22 | 1 rated bracket(s), top 1840" in out
+    assert "Endgame     : M+ 2450 | Key +10 Mists of Tirna Scithe | 1 lockout(s) | Vault 1/2" in out
+    assert "Pet         : Water Elemental (Elemental, level 13)" in out
     assert "Playtime    : total 12h 59m 54s | this level 1h 10m 47s" in out
-    assert "Recipes     : Tailoring" in out
-
-    rc_leg = main(["--summary", str(LEGACY_SV)])
-    assert rc_leg == 0
-    out_leg = capsys.readouterr().out
-    assert "=== MuseState6DB snapshot: Thorin - Ironforge ===" in out_leg
-    assert "12.3456g (12g 34s 56c)" in out_leg
+    assert "Recipes     : Tailoring (3)" in out
 
 
 def test_cli_list_section_and_arrays(capsys: pytest.CaptureFixture[str]) -> None:
@@ -46,12 +49,140 @@ def test_cli_list_section_and_arrays(capsys: pytest.CaptureFixture[str]) -> None
     list_out = capsys.readouterr().out
     assert "Lyra - Azeroth *" in list_out
 
-    assert main(["--section", "skills", "--arrays", str(SAMPLE_SV)]) == 0
+    # --section normalizes 1-based Lua tables to JSON arrays by default
+    assert main(["--section", "skills", str(SAMPLE_SV)]) == 0
     skills = json.loads(capsys.readouterr().out)
     assert isinstance(skills, list)
     names = {s["name"]: s for s in skills}
     assert names["Wands"]["isWeaponSkill"] is True
     assert names["Tailoring"]["isWeaponSkill"] is False
+
+    # --no-arrays preserves Lua integer keys
+    assert main(["--section", "skills", "--no-arrays", str(SAMPLE_SV)]) == 0
+    skills_raw = json.loads(capsys.readouterr().out)
+    assert isinstance(skills_raw, dict) and "1" in skills_raw
+
+    assert main(["--section", "stats", str(SAMPLE_SV)]) == 0
+    stats = json.loads(capsys.readouterr().out)
+    assert stats["itemLevel"]["equipped"] == 612.5
+    assert stats["versatility"]["rating"] == 120
+
+    assert main(["--section", "pvp", str(SAMPLE_SV)]) == 0
+    pvp = json.loads(capsys.readouterr().out)
+    assert pvp["honorableKills"] == 1234
+    assert pvp["ratedBrackets"][0]["rating"] == 1840
+
+    assert main(["--section", "endgame", str(SAMPLE_SV)]) == 0
+    endgame = json.loads(capsys.readouterr().out)
+    assert endgame["mythicPlus"]["keystone"]["level"] == 10
+    assert len(endgame["greatVault"]["activities"]) == 2
+
+    assert main(["--section", "pet", str(SAMPLE_SV)]) == 0
+    pet = json.loads(capsys.readouterr().out)
+    assert pet["name"] == "Water Elemental"
+    assert pet["attackPower"] == 50
+
+    assert main(["--raw", str(SAMPLE_SV)]) == 0
+    raw_doc = json.loads(capsys.readouterr().out)
+    assert "WoWStateDB" in raw_doc and "debug" in raw_doc["WoWStateDB"]
+
+
+def test_cli_ai_output(capsys: pytest.CaptureFixture[str]) -> None:
+    # Default invocation (no --ai flag required) outputs compact single-line AI JSON
+    assert main([str(SAMPLE_SV)]) == 0
+    raw = capsys.readouterr().out.strip()
+    assert "\n" not in raw
+    assert "|Hitem:" not in raw
+    data = json.loads(raw)
+    for noise_key in ("diag", "diagSummary", "apiProbe", "debug", "questsCompleted"):
+        assert noise_key not in data
+    assert data["snapshot"]["key"] == "Lyra - Azeroth"
+    assert data["snapshot"]["wowVersion"] == "1.15.7"
+    assert data["snapshot"]["wowInterface"] == 11507
+    assert "dataAt" not in data["snapshot"]
+    assert isinstance(data["snapshot"]["bankCapturedAt"], str) and "-" in data["snapshot"]["bankCapturedAt"]
+    assert data["character"]["gold"] == "0g 88s 34c"
+    assert data["character"]["goldCopper"] == 8834
+    assert data["stats"]["attributes"]["strength"]["posBuff"] == 4
+    assert "negBuff" not in data["stats"]["attributes"]["strength"]
+    assert "manaRegenCasting" not in data["stats"]
+    assert "flight" not in data["stats"]["movementSpeed"]
+    assert "offHand" not in data["stats"]["expertise"]
+    assert "rating" not in data["stats"]["combatRatings"]["versatilityDamageTaken"]
+    assert "powerType" not in data["stats"]
+    assert "powerType" not in data["stats"]["secondaryPowers"]["arcaneCharges"]
+    assert "offHandMin" not in data["stats"]["meleeDamage"]
+    assert isinstance(data["talents"]["tabs"][0]["talents"], list)
+    assert data["equipment"][0]["slotName"] == "Shirt"
+    assert data["equipment"][0]["name"] == "Apprentice Shirt"
+    assert data["equipment"][0]["quality"] == "Common"
+    assert len(data["inventory"]["items"]) >= 2
+    assert "Frost" in data["spellbook"]
+    assert data["recipes"]["Tailoring"]["learnedCount"] == 3
+    assert data["recipes"]["Tailoring"]["totalAvailable"] == 4
+    assert len(data["recipes"]["Tailoring"]["recipes"]) == 3
+    assert len(data["reputations"]) == 3
+    assert data["reputations"][0]["standing"] == "Friendly"
+    assert data["reputations"][0]["bar"] == 100
+    assert data["reputations"][0]["barMax"] == 6000
+    assert "achievementPoints" not in data["collections"]
+    assert data["pvp"]["ratedBrackets"][0]["bracketName"] == "Battleground Blitz"
+    assert data["endgame"]["lockouts"][0]["numEncounters"] == 8
+    assert data["endgame"]["lockouts"][0]["encounterProgress"] == 5
+    assert data["endgame"]["greatVault"]["activities"][0]["typeName"] == "Activities"
+
+    # Explicit --ai flag remains a supported alias
+    assert main(["--ai", "--indent", "2", str(SAMPLE_SV)]) == 0
+    pretty = capsys.readouterr().out
+    assert "\n  " in pretty
+
+    assert main(["--only", "character,stats,equipment", str(SAMPLE_SV)]) == 0
+    sliced = json.loads(capsys.readouterr().out)
+    assert set(sliced.keys()) == {"snapshot", "character", "stats", "equipment"}
+
+    assert main(["--only", "nonexistent", str(SAMPLE_SV)]) == 1
+    assert "Unknown --only section" in capsys.readouterr().err
+
+    assert main(["--all", str(SAMPLE_SV)]) == 0
+    all_data = json.loads(capsys.readouterr().out)
+    assert "Lyra - Azeroth" in all_data
+
+
+def test_ai_snapshot_drops_noise() -> None:
+    from wow_state.reader import build_ai_snapshot
+
+    snap = {
+        "client": {"version": "1.60.1", "interface": 16001},
+        "character": {"name": "Bee", "classFile": "MAGE"},
+        "location": {"zone": "Stormwind City", "continent": "Eastern Kingdoms"},
+        "stats": {
+            "haste": 0, "leech": 0, "manaRegenCasting": 0.001, "meleeHaste": 17.333,
+            "versatility": {"damageDone": 0, "damageTaken": 0, "rating": 0},
+            "expertise": {"mainHand": 0, "offHand": 0, "ranged": 0},
+            "attributes": {"intellect": {"base": 89, "effective": 89}, "strength": {"base": 24, "effective": 24}},
+        },
+        "skills": {1: {"name": "Tailoring", "rank": 100, "maxRank": 150, "modifier": 0, "isWeaponSkill": False}},
+        "currencies": {1: {"name": "Honor", "quantity": 500, "maxQuantity": 0}},
+        "macros": {1: {"index": 1, "name": "Poly", "body": "/cast Polymorph"}},
+        "inventory": {1: {"itemID": 159, "name": "Refreshing Spring Water", "count": 3}},
+        "actionBars": {1: {"slot": 11, "type": "item", "id": 159}},
+        "questLog": {1: {"title": "A", "complete": True}, 2: {"title": "B", "complete": False}},
+        "pvp": {"honorableKills": 6, "sessionHK": 0, "yesterdayDK": 0},
+    }
+    ai = build_ai_snapshot({}, "Bee", snap)
+    assert ai["snapshot"]["wowVersion"] == "1.60.1"
+    assert ai["location"]["continent"] == "Eastern Kingdoms"
+    assert "haste" not in ai["stats"] and "leech" not in ai["stats"]
+    assert "manaRegenCasting" not in ai["stats"]
+    assert "versatility" not in ai["stats"] and "expertise" not in ai["stats"]
+    assert ai["stats"]["meleeHaste"] == 17.33
+    assert list(ai["stats"]["attributes"]) == ["strength", "intellect"]
+    assert ai["skills"] == [{"name": "Tailoring", "rank": 100, "maxRank": 150}]
+    assert ai["currencies"] == [{"name": "Honor", "quantity": 500}]
+    assert ai["macros"] == [{"name": "Poly", "body": "/cast Polymorph"}]
+    assert ai["actionBars"][0]["name"] == "Refreshing Spring Water"
+    assert ai["quests"]["incompleteCount"] == 1
+    assert ai["pvp"] == {"honorableKills": 6}
 
 
 def test_select_character_matching_and_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -109,11 +240,11 @@ def test_discover_sv_files_and_env_override(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     wow_root = tmp_path / "World of Warcraft"
-    sv_old = wow_root / "_classic_" / "WTF" / "Account" / "ACCT1" / "SavedVariables" / "MuseState6.lua"
+    sv_old = wow_root / "_classic_" / "WTF" / "Account" / "ACCT1" / "SavedVariables" / "WoWState.lua"
     sv_new = wow_root / "_retail_" / "WTF" / "Account" / "ACCT2" / "SavedVariables" / "WoWState.lua"
     sv_old.parent.mkdir(parents=True)
     sv_new.parent.mkdir(parents=True)
-    sv_old.write_text("MuseState6DB = {}", encoding="utf-8")
+    sv_old.write_text("WoWStateDB = {}", encoding="utf-8")
     sv_new.write_text("WoWStateDB = {}", encoding="utf-8")
     os.utime(sv_old, (1000, 1000))
     os.utime(sv_new, (2000, 2000))

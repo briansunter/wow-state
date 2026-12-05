@@ -21,8 +21,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y luajit lua5.4 shellcheck zip unzip
 
-      - name: Install test runner
-        run: python -m pip install --upgrade pip pytest
+      - name: Install test & packaging tools
+        run: python -m pip install --upgrade pip pytest ruff build twine
 
       - name: Syntax check WoWState.lua
         run: |
@@ -34,8 +34,10 @@ jobs:
           luajit tests/lua/harness.lua
           lua5.4 tests/lua/harness.lua
 
-      - name: Run Python test suite
-        run: pytest -v
+      - name: Run Python test suite & linter
+        run: |
+          pytest -v
+          ruff check src tests
 
       - name: Lint shell scripts
         run: shellcheck scripts/*.sh extras/sv-carrier/*.sh extras/launchd/*.sh
@@ -44,3 +46,8 @@ jobs:
         run: |
           sh scripts/package.sh
           unzip -l dist/WoWState-*.zip
+
+      - name: Verify Python package build
+        run: |
+          python -m build --outdir dist-py
+          twine check --strict dist-py/*

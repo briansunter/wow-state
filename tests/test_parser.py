@@ -118,8 +118,8 @@ def test_strip_bootstrap_markers() -> None:
     wow_carrier = "\ufeffWoWStateDB = { ok = true }\n\n-- WOWSTATE_BOOTSTRAP_V1\npcall(function() end)\n"
     assert strip_bootstrap(wow_carrier).strip() == "WoWStateDB = { ok = true }"
 
-    muse_carrier = "MuseState6DB = { ok = true }\n-- MUSE_BOOTSTRAP_V1\npcall(function() end)\n"
-    assert strip_bootstrap(muse_carrier).strip() == "MuseState6DB = { ok = true }"
+    v2_carrier = "WoWStateDB = { ok = true }\n-- WOWSTATE_BOOTSTRAP_V2\npcall(function() end)\n"
+    assert strip_bootstrap(v2_carrier).strip() == "WoWStateDB = { ok = true }"
 
 
 def test_normalize_arrays_preserves_maps_and_empty() -> None:
@@ -161,11 +161,11 @@ def test_read_sv_errors(tmp_path: Path) -> None:
         read_sv(empty)
 
 
-def test_find_db_table_priority() -> None:
-    name, db = find_db_table({"MuseState6DB": {"a": 1}, "WoWStateDB": {"b": 2}})
+def test_find_db_table() -> None:
+    name, db = find_db_table({"OtherDB": {"a": 1}, "WoWStateDB": {"b": 2}})
     assert name == "WoWStateDB"
     assert db == {"b": 2}
 
-    name2, db2 = find_db_table({"MuseState6DB": {"a": 1}})
-    assert name2 == "MuseState6DB"
-    assert db2 == {"a": 1}
+    name2, db2 = find_db_table({"OtherDB": {"a": 1}})
+    assert name2 is None
+    assert db2 is None
