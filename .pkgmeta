@@ -1,0 +1,18 @@
+package-as: wow-state
+enable-nolib-creation: no
+
+move-folders:
+  wow-state/WoWState: WoWState
+
+ignore:
+  - .agents
+  - .github
+  - dist
+  - extras
+  - history
+  - scripts
+  - src
+  - tests
+  - .gitignore
+  - pyproject.toml
+  - README.md

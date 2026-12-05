@@ -1,0 +1,11 @@
+## Interface: 20504, 20505
+## Title: WoWState
+## Notes: Exports full character state to SavedVariables for external tools and AI assistants. No UI. Slash command: /wowstate
+## Author: Brian Sunter
+## Version: 1.0.0
+## SavedVariables: WoWStateDB
+## X-License: MIT
+## X-Website: https://github.com/briansunter/wow-state
+## Category: Data Broker
+
+WoWState.lua

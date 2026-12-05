@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install LuaJIT, Lua 5.4, shellcheck, zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y luajit lua5.4 shellcheck zip unzip
+
+      - name: Install test runner
+        run: python -m pip install --upgrade pip pytest
+
+      - name: Syntax check WoWState.lua
+        run: |
+          luajit -bl WoWState/WoWState.lua >/dev/null
+          lua5.4 -e "assert(loadfile('WoWState/WoWState.lua'))"
+
+      - name: Run Lua test harness (LuaJIT + Lua 5.4)
+        run: |
+          luajit tests/lua/harness.lua
+          lua5.4 tests/lua/harness.lua
+
+      - name: Run Python test suite
+        run: pytest -v
+
+      - name: Lint shell scripts
+        run: shellcheck scripts/*.sh extras/sv-carrier/*.sh extras/launchd/*.sh
+
+      - name: Verify addon zip package
+        run: |
+          sh scripts/package.sh
+          unzip -l dist/WoWState-*.zip

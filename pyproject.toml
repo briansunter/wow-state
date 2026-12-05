@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wow-state"
+version = "1.0.0"
+description = "Read, query, and archive World of Warcraft character state snapshots exported by WoWState"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [
+  { name = "Brian Sunter" },
+]
+keywords = ["world-of-warcraft", "wow", "addon", "savedvariables", "lua", "cli"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Environment :: Console",
+  "Intended Audience :: End Users/Desktop",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Games/Entertainment :: Role-Playing",
+]
+
+[project.urls]
+Homepage = "https://github.com/briansunter/wow-state"
+Repository = "https://github.com/briansunter/wow-state"
+Issues = "https://github.com/briansunter/wow-state/issues"
+
+[project.scripts]
+wow-state = "wow_state.reader:main"
+wow-state-archive = "wow_state.archive:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
