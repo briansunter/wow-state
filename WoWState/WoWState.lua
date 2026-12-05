@@ -1,4 +1,4 @@
--- WoWState v1.1.1: full character state snapshot into SavedVariables (WoWStateDB).
+-- WoWState v1.1.2: full character state snapshot into SavedVariables (WoWStateDB).
 --
 -- Design goals:
 --   * Self-healing collects: a failed, skipped, or erroring collect never
@@ -12,7 +12,7 @@
 --     and filters restricted/secret client values safely inside pcall/xpcall.
 
 local ADDON_NAME = "WoWState"
-local ADDON_VERSION = "1.1.1"
+local ADDON_VERSION = "1.1.2"
 
 local DB = nil
 local loadStampedFor = nil

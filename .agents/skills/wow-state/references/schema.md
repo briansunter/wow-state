@@ -7,7 +7,7 @@ Root SavedVariables global: `WoWStateDB`.
 | Key | Type | Description |
 |---|---|---|
 | `version` | `int` | Schema version (`1` for `WoWStateDB`). |
-| `addonVersion` | `string` | Addon version (e.g. `"1.1.1"`). |
+| `addonVersion` | `string` | Addon version (e.g. `"1.1.2"`). |
 | `lastKey` | `string` | Most recently updated character key (`"Name - Realm"`, or `"Name"` when the client reports no realm). |
 | `updatedAt` | `int` | Unix timestamp of the last completed collect. |
 | `characters` | `map<string, Snapshot>` | Map from `"Name - Realm"` to character snapshot. |

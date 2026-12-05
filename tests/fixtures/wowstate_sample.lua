@@ -1,6 +1,6 @@
 
 WoWStateDB = {
-	["addonVersion"] = "1.1.1",
+	["addonVersion"] = "1.1.2",
 	["characters"] = {
 		["Lyra - Azeroth"] = {
 			["actionBars"] = {
@@ -17,7 +17,7 @@ WoWStateDB = {
 					["type"] = "spell",
 				},
 			},
-			["addonVersion"] = "1.1.1",
+			["addonVersion"] = "1.1.2",
 			["apiProbe"] = {
 				["C_ChallengeMode"] = true,
 				["C_ClassTalents"] = true,
@@ -1012,7 +1012,7 @@ WoWStateDB = {
 	["debug"] = {
 		["addonLoadedAt"] = 1794123317,
 		["addonLoadedAtText"] = "2026-11-07 21:35:17",
-		["addonVersion"] = "1.1.1",
+		["addonVersion"] = "1.1.2",
 		["attemptSeq"] = 19,
 		["attempts"] = {
 			[1] = {
