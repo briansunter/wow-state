@@ -4,8 +4,8 @@ from __future__ import annotations
 
 __version__ = "1.1.0"
 
-from .discovery import discover_sv_files, resolve_sv_path  # noqa: E402
-from .parser import (  # noqa: E402
+from .discovery import discover_sv_files, resolve_sv_path
+from .parser import (
     DB_GLOBAL_NAMES,
     LuaSyntaxError,
     LuaTableParser,
@@ -16,7 +16,7 @@ from .parser import (  # noqa: E402
     sanitize_for_json,
     strip_bootstrap,
 )
-from .reader import (  # noqa: E402
+from .reader import (
     AI_SECTIONS,
     build_ai_snapshot,
     format_summary,
@@ -24,20 +24,20 @@ from .reader import (  # noqa: E402
 )
 
 __all__ = [
-    "__version__",
     "AI_SECTIONS",
     "DB_GLOBAL_NAMES",
-    "SVError",
     "LuaSyntaxError",
     "LuaTableParser",
-    "read_sv",
-    "strip_bootstrap",
-    "normalize_arrays",
-    "sanitize_for_json",
-    "find_db_table",
-    "discover_sv_files",
-    "resolve_sv_path",
+    "SVError",
+    "__version__",
     "build_ai_snapshot",
+    "discover_sv_files",
+    "find_db_table",
     "format_summary",
+    "normalize_arrays",
+    "read_sv",
+    "resolve_sv_path",
+    "sanitize_for_json",
     "select_character",
+    "strip_bootstrap",
 ]

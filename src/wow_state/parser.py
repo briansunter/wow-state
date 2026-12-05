@@ -182,7 +182,7 @@ class LuaTableParser:
         token = m.group(0)
         self.i = m.end()
         low = token.lower()
-        if low.startswith("0x") or low.startswith("+0x") or low.startswith("-0x"):
+        if low.startswith(("0x", "+0x", "-0x")):
             return int(token, 16)
         if any(c in token for c in ".eE"):
             return float(token)
