@@ -6,6 +6,9 @@
 ## SavedVariables: WoWStateDB
 ## X-License: MIT
 ## X-Website: https://github.com/briansunter/wow-state
+## X-Curse-Project-ID: 1852807
+## X-Wago-ID: E6gzDXN1
+## X-WoWI-ID: 27347
 ## Category: Data Broker
 
 WoWState.lua

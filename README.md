@@ -2,6 +2,8 @@
 
 **WoWState** (`wow-state`) is a lightweight, zero-UI World of Warcraft addon and stdlib-only Python toolkit that exports your full character state to `SavedVariables` (`WoWStateDB`) so external tools, scripts, and AI assistants can inspect and archive it outside the game.
 
+**Downloads & Directories:** [CurseForge](https://www.curseforge.com/wow/addons/wowstate) · [Wago Addons](https://addons.wago.io/addons/wowstate) · [WoWInterface](https://www.wowinterface.com/downloads/info27347-WoWState.html) · [GitHub Releases](https://github.com/briansunter/wow-state/releases/latest)
+
 ## Features
 
 - **Full character snapshot**: identity, `/played` time, location/coordinates/instance, stats, weapon & profession skills, spellbook, talents & Retail specialization, action bars, equipped gear, carried bags, bank contents, active & completed quests, reputations, currencies, buffs/debuffs, macros, mounts, and achievement points.
@@ -16,10 +18,16 @@
 
 ### 1. Install the WoW Addon
 
-#### Option A: Release ZIP (manual install)
-Download `WoWState-<version>.zip` from [GitHub Releases](https://github.com/briansunter/wow-state/releases) and extract the `WoWState/` folder into your `Interface/AddOns/` directory.
+#### Option A: Addon Manager / Directory
+Install **WoWState** directly from:
+- **CurseForge**: https://www.curseforge.com/wow/addons/wowstate
+- **Wago Addons**: https://addons.wago.io/addons/wowstate
+- **WoWInterface**: https://www.wowinterface.com/downloads/info27347-WoWState.html
 
-#### Option B: Install from source
+#### Option B: Release ZIP (manual install)
+Download `WoWState-<version>.zip` from [GitHub Releases](https://github.com/briansunter/wow-state/releases/latest) and extract the `WoWState/` folder into your `Interface/AddOns/` directory.
+
+#### Option C: Install from source
 ```sh
 sh scripts/install.sh
 ```
@@ -97,7 +105,7 @@ This repository includes a project-local AI skill at [`.agents/skills/wow-state/
 
 ## Packaging & Extras
 
-- **Package addon ZIP**: `sh scripts/package.sh` writes `dist/WoWState-<version>.zip` (with `WoWState*.toc`, `WoWState.lua`, and `LICENSE`) and prints its SHA-256 checksum. Also includes `.pkgmeta` for BigWigsMods / CurseForge / Wago packagers.
+- **Package addon ZIP**: `sh scripts/package.sh` writes `dist/WoWState-<version>.zip` (with `WoWState*.toc`, `WoWState.lua`, and `LICENSE`) and prints its SHA-256 checksum. Also includes `.pkgmeta` and `BigWigsMods/packager` automation in [`.github/workflows/release.yml`](.github/workflows/release.yml) (set optional `CF_API_KEY`, `WAGO_API_TOKEN`, and `WOWI_API_TOKEN` repository secrets to publish to CurseForge, Wago Addons, and WoWInterface on `v*` tag pushes).
 - **macOS `launchd` templates**: see [`extras/launchd/README.md`](extras/launchd/README.md) for scheduled background archiving.
 - **Custom-client SavedVariables carrier**: see [`extras/sv-carrier/README.md`](extras/sv-carrier/README.md) (only needed for private/custom clients that pin addon files after first load).
 
