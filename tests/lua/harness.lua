@@ -1053,34 +1053,34 @@ check(WoWStateDB.recipesByChar["Lyra - Azeroth"].Tailoring.learnedCount == 3, "p
 check(WoWStateDB.characters["Lyra - Azeroth"] ~= nil, "collect wrote snapshot into loaded WoWStateDB")
 
 -- Retail-style client: UnitName's second value is the realm, so it stays in the key
-GetUnitName = function() return "Chuck" end
-UnitName = function() return "Chuck", "Area 52" end
+GetUnitName = function() return "Aria" end
+UnitName = function() return "Aria", "Area 52" end
 GetRealmName = function() return "Area 52" end
 GetNormalizedRealmName = function() return "Area52" end
 STUB.now = STUB.now + 10
 STUB.Fire("PLAYER_ENTERING_WORLD")
-check(WoWStateDB.characters["Chuck - Area 52"] ~= nil, "retail client: realm kept in key")
-check(WoWStateDB.characters["Chuck - Area 52"] ~= nil and WoWStateDB.characters["Chuck - Area 52"].character.surname == nil, "retail client: realm not stored as surname")
+check(WoWStateDB.characters["Aria - Area 52"] ~= nil, "retail client: realm kept in key")
+check(WoWStateDB.characters["Aria - Area 52"] ~= nil and WoWStateDB.characters["Aria - Area 52"].character.surname == nil, "retail client: realm not stored as surname")
 
 -- Forever client: realmless, characters are "First Surname", UnitName's second value is the surname
-GetUnitName = function() return "Chuck Runkle" end
-UnitName = function() return "Chuck", "Runkle" end
+GetUnitName = function() return "Aria Starling" end
+UnitName = function() return "Aria", "Starling" end
 RegionalUniqueNamesEnabled = function() return true end
 GetRealmName = function() return "Classic Beta PvE" end
 STUB.now = STUB.now + 10
 STUB.Fire("PLAYER_ENTERING_WORLD")
-local forever = WoWStateDB.characters["Chuck Runkle"]
+local forever = WoWStateDB.characters["Aria Starling"]
 check(forever ~= nil, "forever client: keyed by full name, no realm suffix")
-check(forever and forever.character.name == "Chuck Runkle", "forever client: full name stored")
-check(forever and forever.character.firstName == "Chuck" and forever.character.surname == "Runkle", "forever client: name parts stored")
+check(forever and forever.character.name == "Aria Starling", "forever client: full name stored")
+check(forever and forever.character.firstName == "Aria" and forever.character.surname == "Starling", "forever client: name parts stored")
 check(forever and forever.character.realm == nil, "forever client: no realm stored")
 
 -- A pre-surname entry under the first name alone is migrated, not duplicated
-WoWStateDB.characters["Chuck Runkle"] = nil
-WoWStateDB.characters["Chuck"] = { character = { name = "Chuck", level = 12 }, snapshot = {} }
+WoWStateDB.characters["Aria Starling"] = nil
+WoWStateDB.characters["Aria"] = { character = { name = "Aria", level = 12 }, snapshot = {} }
 STUB.now = STUB.now + 10
 STUB.Fire("PLAYER_ENTERING_WORLD")
-check(WoWStateDB.characters["Chuck"] == nil, "forever client: legacy first-name entry removed")
-check(WoWStateDB.characters["Chuck Runkle"] ~= nil, "forever client: legacy entry migrated to full name")
+check(WoWStateDB.characters["Aria"] == nil, "forever client: legacy first-name entry removed")
+check(WoWStateDB.characters["Aria Starling"] ~= nil, "forever client: legacy entry migrated to full name")
 
 io.write("\nALL CHECKS PASSED\n")
