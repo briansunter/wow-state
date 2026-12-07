@@ -255,11 +255,51 @@ local function playerRealm()
   return nonEmptyString(safe(GetRealmName)) or nonEmptyString(safe(GetNormalizedRealmName))
 end
 
-local function charKey()
-  local name = nonEmptyString(safe(UnitName, "player"))
+-- UnitName's second value is the realm on Retail and Classic, but the surname
+-- on realmless Forever. Tell them apart by comparing it with the realm rather
+-- than trusting a presentation flag, which non-Forever clients also set.
+local function squeezeName(s)
+  s = nonEmptyString(s)
+  if not s then return nil end
+  s = s:lower():gsub("[%s%-]", "")
+  return s ~= "" and s or nil
+end
+
+local function identityParts()
+  local name, second = safe(UnitName, "player")
+  name, second = nonEmptyString(name), nonEmptyString(second)
   local realm = playerRealm()
-  if name then
-    return realm and (name .. " - " .. realm) or name
+  local surname
+  if second and realm then
+    if squeezeName(second) ~= squeezeName(realm) then surname = second end
+  elseif second and not realm then
+    surname = second
+  end
+  if surname then realm = nil end
+  return name, surname, realm
+end
+
+local function fullName(name, surname)
+  if not name then return nil end
+  return surname and (name .. " " .. surname) or name
+end
+
+local function charKey()
+  local name, surname, realm = identityParts()
+  local full = fullName(name, surname)
+  if full then
+    local key = realm and (full .. " - " .. realm) or full
+    -- Migrate entries saved before surnames were read: they sit under the first
+    -- name alone, which now belongs to a different (or missing) character.
+    if type(DB.characters) == "table" and DB.characters[key] == nil then
+      local first = name
+      if first and first ~= key and type(DB.characters[first]) == "table" then
+        DB.characters[key] = DB.characters[first]
+        DB.characters[first] = nil
+        if DB.lastKey == first then DB.lastKey = key end
+      end
+    end
+    return key
   end
   -- At logout the player unit can already be unavailable; never create a bogus key.
   if type(DB.lastKey) == "string" and DB.lastKey ~= "" then return DB.lastKey end
@@ -296,8 +336,16 @@ end
 -- --------------------------------------------------------------------------- --
 local function collectIdentity(t)
   local c = {}
-  c.name = nonEmptyString(safe(UnitName, "player"))
-  c.realm = playerRealm()
+  local firstName, surname, realm = identityParts()
+  if surname then
+    -- Only Forever splits a name; other clients keep the exact fields they had.
+    c.name = fullName(firstName, surname)
+    c.firstName = firstName
+    c.surname = surname
+  else
+    c.name = firstName
+  end
+  c.realm = realm
   local className, classFile = safe(UnitClass, "player")
   c.class, c.classFile = readable(className), readable(classFile)
   c.race = readable(safe(UnitRace, "player"))
@@ -1937,7 +1985,7 @@ local MAP_SECTIONS = {
   equippedBagsBySlot = true,
 }
 local NUMBER_SCALARS = { "level", "xp", "xpMax", "money", "restedXP" }
-local STRING_SCALARS = { "name", "realm", "class", "classFile", "race", "faction", "bindLocation" }
+local STRING_SCALARS = { "name", "firstName", "surname", "realm", "class", "classFile", "race", "faction", "bindLocation" }
 
 local function sectionHasData(sec, v)
   if sec == "talents" then
