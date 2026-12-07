@@ -45,6 +45,19 @@ Install **WoWState** into your `Interface/AddOns/` directory using whichever met
   sh scripts/install.sh --addons "/path/to/World of Warcraft/_retail_/Interface/AddOns"
   ```
 
+#### Addon Install & Data (`SavedVariables`) Paths by Platform
+
+Replace `<flavor>` with your client folder (`_retail_`, `_forever_`, `_classic_`, `_classic_era_`, `_ptr_`, `_beta_`) and `<account>` with your account folder under `WTF/Account/`:
+
+| Platform | Addon Install Directory | Exported Data Path (`SavedVariables`) |
+| --- | --- | --- |
+| **macOS** | `/Applications/World of Warcraft/<flavor>/Interface/AddOns/WoWState/` *(or `/Volumes/<drive>/Games/World of Warcraft/...`)* | `/Applications/World of Warcraft/<flavor>/WTF/Account/<account>/SavedVariables/WoWState.lua` |
+| **Windows** | `C:\Program Files (x86)\World of Warcraft\<flavor>\Interface\AddOns\WoWState\` *(or `D:\Games\World of Warcraft\...`)* | `C:\Program Files (x86)\World of Warcraft\<flavor>\WTF\Account\<account>\SavedVariables\WoWState.lua` |
+| **Linux (Lutris / Wine)** | `~/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/<flavor>/Interface/AddOns/WoWState/` *(or `~/.wine/drive_c/...`)* | `~/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/<flavor>/WTF/Account/<account>/SavedVariables/WoWState.lua` |
+| **Linux (Steam / Proton)** | `~/.local/share/Steam/steamapps/compatdata/<appid>/pfx/drive_c/Program Files (x86)/World of Warcraft/<flavor>/Interface/AddOns/WoWState/` | `~/.local/share/Steam/steamapps/compatdata/<appid>/pfx/drive_c/Program Files (x86)/World of Warcraft/<flavor>/WTF/Account/<account>/SavedVariables/WoWState.lua` |
+
+`wow-state` auto-discovers all of these paths (run `uvx wow-state --discover` to list detected files), or you can point it at any custom install with `WOW_DIR`, `WOW_STATE_SV`, or an explicit path argument.
+
 ### 2. Capture & Flush Your State In-Game
 
 WoWState automatically refreshes your snapshot in memory on login, level-up, gear changes, loot, quests, zone changes, and combat end, as well as on a 3-minute heartbeat — and WoW flushes `SavedVariables/WoWState.lua` to disk whenever you reload or log out:
