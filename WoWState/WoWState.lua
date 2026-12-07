@@ -337,9 +337,14 @@ end
 local function collectIdentity(t)
   local c = {}
   local firstName, surname, realm = identityParts()
-  c.name = fullName(firstName, surname)
-  c.firstName = firstName
-  c.surname = surname
+  if surname then
+    -- Only Forever splits a name; other clients keep the exact fields they had.
+    c.name = fullName(firstName, surname)
+    c.firstName = firstName
+    c.surname = surname
+  else
+    c.name = firstName
+  end
   c.realm = realm
   local className, classFile = safe(UnitClass, "player")
   c.class, c.classFile = readable(className), readable(classFile)

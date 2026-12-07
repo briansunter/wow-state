@@ -1061,6 +1061,7 @@ STUB.now = STUB.now + 10
 STUB.Fire("PLAYER_ENTERING_WORLD")
 check(WoWStateDB.characters["Aria - Area 52"] ~= nil, "retail client: realm kept in key")
 check(WoWStateDB.characters["Aria - Area 52"] ~= nil and WoWStateDB.characters["Aria - Area 52"].character.surname == nil, "retail client: realm not stored as surname")
+check(WoWStateDB.characters["Aria - Area 52"] ~= nil and WoWStateDB.characters["Aria - Area 52"].character.firstName == nil, "retail client: no surname fields added to the schema")
 
 -- Forever client: realmless, characters are "First Surname", UnitName's second value is the surname
 GetUnitName = function() return "Aria Starling" end
