@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-__version__ = "1.1.2"
+__version__ = "1.1.3"
 
 from .discovery import discover_sv_files, resolve_sv_path
 from .parser import (

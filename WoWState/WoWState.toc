@@ -1,8 +1,8 @@
-## Interface: 120105, 120100, 110105, 110100, 110007, 50504, 50500, 40402, 20506, 20505, 20504, 11509, 11508, 11507, 16001
+## Interface: 120105, 120100, 16001, 50504, 20506, 11509, 11508
 ## Title: WoWState
 ## Notes: Exports full character state to SavedVariables for external tools and AI assistants. No UI. Slash command: /wowstate
 ## Author: Brian Sunter
-## Version: 1.1.2
+## Version: 1.1.3
 ## SavedVariables: WoWStateDB
 ## X-License: MIT
 ## X-Website: https://github.com/briansunter/wow-state
