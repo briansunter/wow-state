@@ -1,12 +1,22 @@
 # WoWState
 
-**WoWState** (`wow-state`) is a lightweight, zero-UI World of Warcraft addon and stdlib-only Python CLI designed so **AI agents and coding assistants** (Claude, ChatGPT, Codex, Gemini, Antigravity, custom scripts, etc.) can read, interpret, and analyze your WoW character state outside the game.
+**WoWState** (`wow-state`) is a lightweight, zero-UI World of Warcraft addon, stdlib-only Python CLI, and **AI agent skill** designed so AI agents and coding assistants (Claude Code, Codex, Cursor, Gemini, OpenCode, Antigravity, custom scripts, etc.) can read, interpret, and analyze your WoW character state outside the game.
 
 Because WoW addons cannot write JSON directly to disk, **WoWState** exports your character state into `SavedVariables/WoWState.lua` (`WoWStateDB`), and the companion `wow-state` CLI auto-discovers that file and converts it into compact, token-efficient JSON tailored for LLMs (~80–90% smaller than raw Lua, stripping raw hyperlink codes and zero-valued noise).
 
 **Downloads & Directories:** [PyPI (`wow-state`)](https://pypi.org/project/wow-state/) · [CurseForge](https://www.curseforge.com/wow/addons/wowstate) · [Wago Addons](https://addons.wago.io/addons/wowstate) · [WoWInterface](https://www.wowinterface.com/downloads/info27347-WoWState.html) · [GitHub Releases](https://github.com/briansunter/wow-state/releases/latest)
 
 https://github.com/user-attachments/assets/b374e3ab-b4a3-4892-a640-ac9c76400f6a
+
+## Add the AI Skill to Your Agent
+
+Add the [`wow-state` AI skill](.agents/skills/wow-state/SKILL.md) to your agent (Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Antigravity, etc.) so it automatically knows how to discover, query, and interpret your character state via `uvx wow-state`:
+
+```sh
+npx skills add briansunter/wow-state
+```
+
+You can also copy [`.agents/skills/wow-state/`](.agents/skills/wow-state/) directly into your project's `.agents/skills/` (or your agent's skills folder). Once added, install the WoW addon from [CurseForge](https://www.curseforge.com/wow/addons/wowstate), [Wago Addons](https://addons.wago.io/addons/wowstate), [WoWInterface](https://www.wowinterface.com/downloads/info27347-WoWState.html), or [GitHub Releases](https://github.com/briansunter/wow-state/releases/latest), run `/wowstate` in-game, and ask your agent about your character.
 
 ## Why Agents Use WoWState
 
@@ -65,7 +75,7 @@ pip install wow-state
 PYTHONPATH=src python3 -m wow_state
 ```
 
-If you use a coding agent inside this repo, it can also read the included AI skill at [`.agents/skills/wow-state/SKILL.md`](.agents/skills/wow-state/SKILL.md) (and [`.agents/skills/wow-state/references/schema.md`](.agents/skills/wow-state/references/schema.md)).
+To give any coding agent persistent instructions for reading snapshots and interpreting schema fields, install the skill with `npx skills add briansunter/wow-state` (or point it at [`.agents/skills/wow-state/SKILL.md`](.agents/skills/wow-state/SKILL.md) and [`.agents/skills/wow-state/references/schema.md`](.agents/skills/wow-state/references/schema.md)).
 
 ## What Data & Stats WoWState Saves
 
