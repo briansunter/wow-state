@@ -1052,4 +1052,35 @@ check(WoWStateDB.debug.handlerInstalled == true and (WoWStateDB.debug.registered
 check(WoWStateDB.recipesByChar["Lyra - Azeroth"].Tailoring.learnedCount == 3, "persisted recipesByChar survived ADDON_LOADED rebind")
 check(WoWStateDB.characters["Lyra - Azeroth"] ~= nil, "collect wrote snapshot into loaded WoWStateDB")
 
+-- Retail-style client: UnitName's second value is the realm, so it stays in the key
+GetUnitName = function() return "Chuck" end
+UnitName = function() return "Chuck", "Area 52" end
+GetRealmName = function() return "Area 52" end
+GetNormalizedRealmName = function() return "Area52" end
+STUB.now = STUB.now + 10
+STUB.Fire("PLAYER_ENTERING_WORLD")
+check(WoWStateDB.characters["Chuck - Area 52"] ~= nil, "retail client: realm kept in key")
+check(WoWStateDB.characters["Chuck - Area 52"] ~= nil and WoWStateDB.characters["Chuck - Area 52"].character.surname == nil, "retail client: realm not stored as surname")
+
+-- Forever client: realmless, characters are "First Surname", UnitName's second value is the surname
+GetUnitName = function() return "Chuck Runkle" end
+UnitName = function() return "Chuck", "Runkle" end
+RegionalUniqueNamesEnabled = function() return true end
+GetRealmName = function() return "Classic Beta PvE" end
+STUB.now = STUB.now + 10
+STUB.Fire("PLAYER_ENTERING_WORLD")
+local forever = WoWStateDB.characters["Chuck Runkle"]
+check(forever ~= nil, "forever client: keyed by full name, no realm suffix")
+check(forever and forever.character.name == "Chuck Runkle", "forever client: full name stored")
+check(forever and forever.character.firstName == "Chuck" and forever.character.surname == "Runkle", "forever client: name parts stored")
+check(forever and forever.character.realm == nil, "forever client: no realm stored")
+
+-- A pre-surname entry under the first name alone is migrated, not duplicated
+WoWStateDB.characters["Chuck Runkle"] = nil
+WoWStateDB.characters["Chuck"] = { character = { name = "Chuck", level = 12 }, snapshot = {} }
+STUB.now = STUB.now + 10
+STUB.Fire("PLAYER_ENTERING_WORLD")
+check(WoWStateDB.characters["Chuck"] == nil, "forever client: legacy first-name entry removed")
+check(WoWStateDB.characters["Chuck Runkle"] ~= nil, "forever client: legacy entry migrated to full name")
+
 io.write("\nALL CHECKS PASSED\n")
