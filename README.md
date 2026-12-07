@@ -1,16 +1,16 @@
 # WoWState
 
-**WoWState** (`wow-state`) is a lightweight, zero-UI World of Warcraft addon and stdlib-only Python CLI designed so **AI agents and coding assistants** (Claude, ChatGPT, Codex, Gemini, Antigravity, custom scripts, etc.) can read, interpret, and analyze your live WoW character outside the game.
+**WoWState** (`wow-state`) is a lightweight, zero-UI World of Warcraft addon and stdlib-only Python CLI designed so **AI agents and coding assistants** (Claude, ChatGPT, Codex, Gemini, Antigravity, custom scripts, etc.) can read, interpret, and analyze your WoW character state outside the game.
 
 Because WoW addons cannot write JSON directly to disk, **WoWState** exports your character state into `SavedVariables/WoWState.lua` (`WoWStateDB`), and the companion `wow-state` CLI auto-discovers that file and converts it into compact, token-efficient JSON tailored for LLMs (~80–90% smaller than raw Lua, stripping raw hyperlink codes and zero-valued noise).
 
 **Downloads & Directories:** [PyPI (`wow-state`)](https://pypi.org/project/wow-state/) · [CurseForge](https://www.curseforge.com/wow/addons/wowstate) · [Wago Addons](https://addons.wago.io/addons/wowstate) · [WoWInterface](https://www.wowinterface.com/downloads/info27347-WoWState.html) · [GitHub Releases](https://github.com/briansunter/wow-state/releases/latest)
 
-https://github.com/user-attachments/assets/7fd9c763-bf26-42d5-b648-9b8bc633cb80
+https://github.com/user-attachments/assets/b374e3ab-b4a3-4892-a640-ac9c76400f6a
 
 ## Why Agents Use WoWState
 
-Once `wow-state` outputs your character's live JSON digest, an AI assistant can answer concrete, personalized questions immediately:
+Once `wow-state` outputs your character's state JSON digest, an AI assistant can answer concrete, personalized questions immediately:
 
 - **Gear, stats & upgrades:** *"Compare my equipped gear and stats — which slot should I upgrade next, and am I hit/crit capped?"*
 - **Talents, rotation & action bars:** *"Look at my current talents, spellbook, action bars, and macros — what rotation should I use or what's missing from my bars?"*

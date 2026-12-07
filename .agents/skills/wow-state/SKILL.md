@@ -5,7 +5,7 @@ description: Inspect, query, summarize, and archive World of Warcraft character 
 
 # WoWState Skill
 
-Read and interpret live World of Warcraft character state from `WoWState` SavedVariables without modifying the game files.
+Read and interpret World of Warcraft character state from `WoWState` SavedVariables without modifying the game files.
 
 ## CLI Invocation
 
