@@ -1,0 +1,22 @@
+{
+	"name": "launch-film",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"setup": "sh tools/setup.sh",
+		"build": "bun tools/build.ts",
+		"dev": "bun tools/build.ts && sh tools/hf.sh preview build/landscape",
+		"check": "bun tools/build.ts && sh tools/hf.sh each check",
+		"stills": "bun tools/build.ts && sh tools/hf.sh stills",
+		"render": "bun tools/build.ts && sh tools/render.sh",
+		"verify": "sh tools/verify.sh",
+		"cut": "bun tools/cut.ts",
+		"post": "bun tools/check-post.ts",
+		"media": "bun tools/media.ts",
+		"sheet": "bun tools/sheet.ts",
+		"deliver": "sh tools/deliver.sh"
+	},
+	"devDependencies": {
+		"gsap": "3.14.2"
+	}
+}

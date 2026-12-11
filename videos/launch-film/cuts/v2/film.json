@@ -1,0 +1,38 @@
+{
+	"product": "wow-state",
+	"video": "launch-film",
+	"name": "wowstate-launch",
+	"cut": "v2",
+	"fps": 30,
+	"lufs": -14,
+	"sheet": {
+		"purpose": "Announcement",
+		"tab": "",
+		"title": "WoWState Launch Film v2"
+	},
+	"formats": {
+		"landscape": [1920, 1080],
+		"portrait": [1080, 1920]
+	},
+	"scenes": [
+		{ "id": "hook", "duration": 4.2, "copy": "Give your AI live WoW data." },
+		{ "id": "cli", "duration": 7.2, "copy": "Meet WoWState: raw Lua to compact AI JSON." },
+		{ "id": "data", "duration": 9.3, "copy": "19 sections captured with /wowstate." },
+		{ "id": "agent", "duration": 7.4, "copy": "Point Claude, ChatGPT, Codex, or Gemini at real data." },
+		{ "id": "compat", "duration": 10.4, "copy": "Retail to Classic Era, combat-safe and zero dependencies." },
+		{ "id": "end", "duration": 2.4, "copy": "Install WoWState free on CurseForge or GitHub." }
+	],
+	"clips": [],
+	"audio": [
+		{ "id": "music", "src": "assets/audio/music-bed-v2.wav", "at": 0, "volume": 0.55, "track": 10 },
+		{ "id": "vo-hook", "src": "assets/audio/vo-1-hook-v2.wav", "scene": "hook", "offset": 0.15, "volume": 1.0, "track": 11 },
+		{ "id": "vo-cli", "src": "assets/audio/vo-2-cli.wav", "scene": "cli", "offset": 0.2, "volume": 1.0, "track": 11 },
+		{ "id": "vo-data", "src": "assets/audio/vo-3-data.wav", "scene": "data", "offset": 0.2, "volume": 1.0, "track": 11 },
+		{ "id": "vo-agent", "src": "assets/audio/vo-4-agent.wav", "scene": "agent", "offset": 0.2, "volume": 1.0, "track": 11 },
+		{ "id": "vo-compat", "src": "assets/audio/vo-5-compat.wav", "scene": "compat", "offset": 0.2, "volume": 1.0, "track": 11 },
+		{ "id": "vo-end", "src": "assets/audio/vo-6-end-v2.wav", "scene": "compat", "offset": 9.52, "volume": 1.0, "track": 11 },
+		{ "id": "sfx-enter", "src": "assets/audio/sfx-enter.wav", "scene": "hook", "offset": 1.35, "volume": 0.55, "track": 12 },
+		{ "id": "sfx-reveal", "src": "assets/audio/sfx-reveal.wav", "scene": "cli", "offset": 1.8, "volume": 0.5, "track": 12 },
+		{ "id": "sfx-answer", "src": "assets/audio/sfx-answer.wav", "scene": "agent", "offset": 1.6, "volume": 0.5, "track": 12 }
+	]
+}

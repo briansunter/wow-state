@@ -1,0 +1,15 @@
+---
+cut: main
+mode: autonomous
+status: locked
+---
+# Storyboard — WoWState Launch Film (`41.0s`)
+
+| ID | Window | Shot (what the product is doing) | On-screen copy | Evidence | Motion | Audio |
+| --- | --- | --- | --- | --- | --- | --- |
+| hook | `0.0–5.1s` (`5.1s`) | Frame 0: Arcane Terminal grid already moving; in-game WoW chat frame types `/wowstate`, fires Enter pulse, prints cyan `[WoWState]` confirmation & `19/19 sections saved -> SavedVariables/WoWState.lua`. | `Stop taking screenshots just to ask AI.` / `One slash command captures your entire WoW character cleanly to disk.` | `WoWState/WoWState.lua` slash handler & print format | Immediate `clipPath` type-in from `t=0`, progress bar fill, card drift | `vo-1-hook.wav` (`4.46s` @ `+0.15s`), `sfx-enter.wav`, music |
+| cli | `5.1–12.3s` (`7.2s`) | Smooth reveal into macOS terminal running `uvx wow-state --only character,stats,equipment`; compression meter sweeps `34.9 KB Lua -> 3.7 KB JSON (89% Smaller)` beside syntax-highlighted real JSON lines. | `Raw Lua -> Compact JSON.` | Measured on `tests/fixtures/wowstate_sample.lua` (`34,926 B -> 3,698 B`) | Command type-in, gauge sweep, staggered JSON columns, slow push | `vo-2-cli.wav` (`6.51s` @ `+0.20s`), `sfx-reveal.wav`, music |
+| data | `12.3–21.6s` (`9.3s`) | 6 glowing telemetry cards (`Stats & Ratings`, `Equipped Gear`, `Bags & Banks`, `Talents & Bars`, `Skills & Recipes`, `Quests & Endgame`) light up sequentially with real Lyra fixture data & meters. | `19 Sections. Zero Guesswork.` | `wowstate_sample.lua` sections & summary | Staggered card scale-ins + animated meter sweeps every `0.95s` | `vo-3-data.wav` (`8.67s` @ `+0.20s`), music |
+| agent | `21.6–29.0s` (`7.4s`) | AI Assistant UI receives `3.7 KB` live JSON context; user asks *"What should Lyra craft or upgrade next?"* -> grounded cards cite `Bolt of Linen Cloth x2 (Tailoring 26/75)`, `Beaded Orb iLvl 25 vs iLvl 18`, `Kobold Camp Cleanup @ Goldshire`. | `Ask Any Model. Real Advice.` / `Claude · ChatGPT · Codex · Gemini` | `wowstate_sample.lua` (`equipment`, `inventory`, `skills`, `quests`) | Prompt reveal + staggered slide-in recommendation cards | `vo-4-agent.wav` (`6.80s` @ `+0.20s`), `sfx-answer.wav`, music |
+| compat | `29.0–38.6s` (`9.6s`) | Multi-flavor client badges (`Retail`, `Mists Classic`, `Cataclysm`, `TBC Classic`, `Classic Era`) appear above `Self-Healing Addon + Zero-Dependency Python CLI` bridge & directory cards (`CurseForge`, `Wago Addons`, `WoWInterface`, `PyPI`). | `Retail to Classic Era.` / `xpcall guards · combat deferral · keep-last-good` | `WoWState/WoWState.toc` & `pyproject.toml` | Flavor cascade + core banner + directory badge reveal | `vo-5-compat.wav` (`8.98s` @ `+0.20s`), `vo-6-end.wav` starts `@ +9.4s` |
+| end | `38.6–41.0s` (`2.4s`) | Moving Arcane brand frame (`<= 2.5s`): `WoWState` wordmark, glowing `uvx wow-state` CTA pill, `CurseForge · Wago Addons · WoWInterface · PyPI`, and `github.com/briansunter/wow-state`. | `WoWState` / `uvx wow-state` | `README.md`, PyPI `wow-state`, `v1.1.2` | Continuous scale push (`0.94 -> 1.035`) + CTA shimmer sweep | `vo-6-end.wav` tail + music chord resolve |

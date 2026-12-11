@@ -1,0 +1,6 @@
+Stop taking screenshots of your World of Warcraft character just to ask an AI for advice.
+Meet WoWState, a lightweight addon and zero-install CLI that turns your live character into compact JSON.
+Type /wowstate in game to capture 19 sections, from stats, gear, and banks to talents, quests, and learned recipes.
+Point Claude, ChatGPT, Codex, or Gemini straight at your real numbers for instant upgrade, rotation, and crafting help.
+It works from Retail to Classic Era, with zero dependencies, combat-safe self-healing, and free installs on CurseForge, Wago, and WoWInterface.
+Run uvx WoWState today.

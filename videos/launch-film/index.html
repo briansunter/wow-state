@@ -1,0 +1,1244 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>WoWState Launch Film</title>
+    <!--
+      Product-only launch film for WoWState (wow-state).
+      Scene timing comes exclusively from film.json via tools/build.ts (timing.js).
+    -->
+    <script src="vendor/gsap.min.js"></script>
+    <script src="timing.js"></script>
+    <style>
+      @font-face {
+        font-family: "SFProDisplay";
+        src: url("assets/fonts/SFNS.ttf") format("truetype");
+        font-weight: 100 900;
+        font-style: normal;
+      }
+      @font-face {
+        font-family: "SFProRounded";
+        src: url("assets/fonts/SFNSRounded.ttf") format("truetype");
+        font-weight: 100 900;
+        font-style: normal;
+      }
+      @font-face {
+        font-family: "SFMono";
+        src: url("assets/fonts/SFNSMono.ttf") format("truetype");
+        font-weight: 100 900;
+        font-style: normal;
+      }
+
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; overflow: hidden; background: #0c1526; }
+
+      #root {
+        --bg: #0c1526;
+        --bg2: #121f38;
+        --panel: rgba(15, 25, 45, 0.92);
+        --panel-hi: rgba(21, 35, 62, 0.96);
+        --border: rgba(102, 204, 255, 0.24);
+        --border-gold: rgba(229, 184, 75, 0.38);
+        --ink: #f1f5f9;
+        --muted: #9eb3cc;
+        --cyan: #66ccff;
+        --gold: #e5b84b;
+        --emerald: #34d399;
+        --purple: #a78bfa;
+        --display: "SFProRounded", "SFProDisplay", system-ui, sans-serif;
+        --text: "SFProDisplay", system-ui, sans-serif;
+        --mono: "SFMono", monospace;
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--text);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* Continuous living background layers */
+      #bg {
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(62% 55% at 75% 24%, rgba(102, 204, 255, 0.16), transparent 68%),
+          radial-gradient(54% 48% at 22% 78%, rgba(229, 184, 75, 0.12), transparent 70%),
+          linear-gradient(155deg, #0c1526 0%, #101c33 52%, #0a1222 100%);
+      }
+
+      #grid-wrap {
+        position: absolute;
+        left: -320px;
+        top: -320px;
+        right: -320px;
+        bottom: -320px;
+        opacity: 0.55;
+        background-image:
+          linear-gradient(to right, rgba(102, 204, 255, 0.17) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(102, 204, 255, 0.17) 1px, transparent 1px);
+        background-size: 72px 72px;
+      }
+
+      #glow-orb-a {
+        position: absolute;
+        left: -140px;
+        top: -120px;
+        width: 980px;
+        height: 980px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(102, 204, 255, 0.24) 0%, rgba(102, 204, 255, 0.05) 45%, transparent 72%);
+      }
+      #glow-orb-b {
+        position: absolute;
+        right: -180px;
+        bottom: -180px;
+        width: 920px;
+        height: 920px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(229, 184, 75, 0.2) 0%, rgba(229, 184, 75, 0.04) 48%, transparent 72%);
+      }
+
+      #scan-beam {
+        position: absolute;
+        left: -20%;
+        right: -20%;
+        top: 0;
+        height: 220px;
+        background: linear-gradient(180deg, transparent, rgba(102, 204, 255, 0.13), transparent);
+      }
+
+      /* Decorative portrait peripheral depth (no text or essential UI; clears safe zones & avoids dead-space bands) */
+      .ambient-edge {
+        display: none;
+        position: absolute;
+        left: 60px;
+        right: 60px;
+        pointer-events: none;
+      }
+      .portrait .ambient-edge { display: flex; }
+      #edge-top {
+        top: 44px;
+        height: 170px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 28px;
+        border-radius: 24px;
+        border: 1px solid rgba(102, 204, 255, 0.16);
+        background: linear-gradient(135deg, rgba(19, 32, 58, 0.55), rgba(13, 21, 38, 0.35));
+      }
+      #edge-bottom {
+        bottom: 48px;
+        height: 360px;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 28px 32px;
+        border-radius: 30px;
+        border: 1px solid rgba(102, 204, 255, 0.18);
+        background: linear-gradient(180deg, rgba(17, 29, 53, 0.58), rgba(11, 18, 33, 0.42));
+      }
+      .edge-wave-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 22px;
+      }
+      .edge-bar {
+        height: 10px;
+        border-radius: 999px;
+        background: linear-gradient(90deg, rgba(102, 204, 255, 0.48), rgba(229, 184, 75, 0.34));
+      }
+      .edge-orb-dot {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: rgba(102, 204, 255, 0.65);
+        box-shadow: 0 0 18px rgba(102, 204, 255, 0.5);
+      }
+
+      /* Safe stage container */
+      .stage {
+        position: absolute;
+      }
+      .landscape .stage {
+        left: 96px;
+        right: 96px;
+        top: 56px;
+        bottom: 96px;
+      }
+      .portrait .stage {
+        left: 78px;
+        top: 286px;
+        width: 856px;
+        height: 944px;
+      }
+
+      .scene {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        opacity: 0;
+      }
+      #scene-hook {
+        opacity: 1;
+      }
+
+      /* Typography */
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-family: var(--mono);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--cyan);
+        font-size: 20px;
+        margin-bottom: 14px;
+      }
+      .portrait .eyebrow {
+        font-size: 19px;
+        margin-bottom: 10px;
+      }
+      .eyebrow-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--cyan);
+        box-shadow: 0 0 14px var(--cyan);
+      }
+
+      h1, h2 {
+        font-family: var(--display);
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        line-height: 1.06;
+        color: var(--ink);
+      }
+      .landscape h2 { font-size: 70px; }
+      .portrait h2 { font-size: 54px; }
+      h2 em, h1 em {
+        font-style: normal;
+        color: var(--cyan);
+      }
+      h2 .gold { color: var(--gold); }
+
+      .sub {
+        margin-top: 16px;
+        font-size: 28px;
+        line-height: 1.38;
+        color: var(--muted);
+        font-weight: 500;
+      }
+      .portrait .sub {
+        margin-top: 10px;
+        font-size: 26px;
+        line-height: 1.3;
+      }
+
+      /* Surface Cards */
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 22px;
+        box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      }
+      .win-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 16px 22px;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+        background: rgba(10, 17, 32, 0.72);
+        border-radius: 22px 22px 0 0;
+      }
+      .win-dots { display: flex; gap: 9px; align-items: center; }
+      .win-dot { width: 13px; height: 13px; border-radius: 50%; }
+      .win-title {
+        font-family: var(--mono);
+        font-size: 17px;
+        color: var(--muted);
+        font-weight: 600;
+      }
+
+      /* SCENE 1: HOOK (WoW Chat Frame) */
+      #scene-hook {
+        align-items: center;
+        justify-content: space-between;
+        gap: 56px;
+      }
+      .portrait #scene-hook {
+        flex-direction: column;
+        justify-content: center;
+        gap: 36px;
+      }
+      #s1-copy { flex: 0 0 650px; }
+      .portrait #s1-copy { flex: 0 0 auto; width: 100%; }
+
+      #s1-chat {
+        flex: 1;
+        padding: 0;
+        border-color: var(--border-gold);
+      }
+      .portrait #s1-chat {
+        flex: 0 0 auto;
+        width: 100%;
+      }
+      .wow-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 16px 24px;
+        border-bottom: 1px solid rgba(229, 184, 75, 0.22);
+        background: linear-gradient(90deg, rgba(229, 184, 75, 0.14), rgba(102, 204, 255, 0.08));
+        border-radius: 22px 22px 0 0;
+      }
+      .wow-tab {
+        font-family: var(--display);
+        font-weight: 700;
+        font-size: 20px;
+        color: var(--gold);
+        letter-spacing: 0.02em;
+      }
+      .wow-badge {
+        font-family: var(--mono);
+        font-size: 16px;
+        font-weight: 700;
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: rgba(52, 211, 153, 0.16);
+        color: var(--emerald);
+        border: 1px solid rgba(52, 211, 153, 0.4);
+      }
+      .wow-body {
+        padding: 26px 28px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .portrait .wow-body { padding: 20px 22px; gap: 14px; }
+
+      .chat-old {
+        font-size: 20px;
+        color: #7d92ad;
+        line-height: 1.45;
+      }
+      .chat-input-box {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 18px 22px;
+        border-radius: 14px;
+        background: rgba(7, 12, 24, 0.92);
+        border: 2px solid var(--cyan);
+        box-shadow: 0 0 28px rgba(102, 204, 255, 0.24);
+      }
+      .chat-prompt-tag {
+        font-family: var(--mono);
+        font-size: 22px;
+        font-weight: 700;
+        color: var(--gold);
+      }
+      .chat-cmd-wrap {
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      .chat-cmd-text {
+        font-family: var(--mono);
+        font-size: 28px;
+        font-weight: 700;
+        color: #ffffff;
+      }
+      .portrait .chat-cmd-text { font-size: 26px; }
+
+      #s1-confirm {
+        opacity: 0;
+        padding: 20px 24px;
+        border-radius: 16px;
+        background: rgba(16, 40, 56, 0.85);
+        border: 1px solid rgba(102, 204, 255, 0.45);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .confirm-line {
+        font-family: var(--mono);
+        font-size: 21px;
+        line-height: 1.42;
+        color: var(--ink);
+      }
+      .portrait .confirm-line { font-size: 20px; }
+      .confirm-brand { color: var(--cyan); font-weight: 700; }
+      .confirm-ok { color: var(--emerald); font-weight: 700; }
+      .progress-track {
+        height: 10px;
+        border-radius: 999px;
+        background: rgba(148, 163, 184, 0.2);
+        overflow: hidden;
+      }
+      .progress-fill {
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(90deg, var(--cyan), var(--emerald));
+        border-radius: 999px;
+      }
+      .s1-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 2px;
+      }
+      .mini-pill {
+        font-family: var(--mono);
+        font-size: 17px;
+        font-weight: 600;
+        padding: 7px 14px;
+        border-radius: 10px;
+        background: rgba(102, 204, 255, 0.12);
+        border: 1px solid rgba(102, 204, 255, 0.28);
+        color: var(--cyan);
+      }
+
+      /* SCENE 2: CLI & COMPRESSION */
+      #scene-cli {
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 28px;
+      }
+      .portrait #scene-cli {
+        justify-content: flex-start;
+        gap: 18px;
+      }
+      #s2-top {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 36px;
+      }
+      .portrait #s2-top {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 14px;
+      }
+      .metric-box {
+        padding: 20px 28px;
+        border-radius: 20px;
+        background: linear-gradient(135deg, rgba(20, 38, 66, 0.96), rgba(14, 26, 48, 0.96));
+        border: 1px solid rgba(52, 211, 153, 0.45);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-width: 500px;
+      }
+      .portrait .metric-box {
+        min-width: 0;
+        padding: 16px 20px;
+      }
+      .metric-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .metric-big {
+        font-family: var(--display);
+        font-weight: 800;
+        font-size: 40px;
+        color: var(--emerald);
+      }
+      .portrait .metric-big { font-size: 32px; }
+      .metric-sub {
+        font-family: var(--mono);
+        font-size: 19px;
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .portrait .metric-sub { font-size: 18px; }
+
+      #s2-terminal {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+      }
+      .portrait #s2-terminal {
+        flex: 1;
+      }
+      .term-body {
+        flex: 1;
+        padding: 28px 32px;
+        font-family: var(--mono);
+        font-size: 24px;
+        line-height: 1.55;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 20px;
+      }
+      .portrait .term-body {
+        padding: 18px 20px;
+        font-size: 19px;
+        line-height: 1.42;
+        justify-content: flex-start;
+        gap: 10px;
+      }
+      .term-cmd {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: #ffffff;
+        font-weight: 700;
+        padding-bottom: 12px;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      }
+      .term-dollar { color: var(--emerald); }
+      .json-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px 28px;
+      }
+      .portrait .json-grid {
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
+      .json-col {
+        background: rgba(7, 13, 25, 0.72);
+        border: 1px solid rgba(102, 204, 255, 0.18);
+        border-radius: 14px;
+        padding: 16px 20px;
+      }
+      .portrait .json-col {
+        padding: 12px 16px;
+      }
+      .jk { color: var(--cyan); }
+      .js { color: var(--gold); }
+      .jn { color: var(--emerald); }
+      .jm { color: #94a3b8; }
+
+      /* SCENE 3: DATA MATRIX (19 SECTIONS) */
+      #scene-data {
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 24px;
+      }
+      .portrait #scene-data {
+        justify-content: flex-start;
+        gap: 16px;
+      }
+      #s3-header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 24px;
+      }
+      .portrait #s3-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+      }
+      .s3-grid {
+        flex: 1;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        grid-template-rows: repeat(2, 1fr);
+        gap: 22px;
+      }
+      .portrait .s3-grid {
+        grid-template-columns: repeat(2, 1fr);
+        grid-template-rows: repeat(3, 1fr);
+        gap: 14px;
+      }
+      .d-card {
+        padding: 24px;
+        border-radius: 20px;
+        background: var(--panel-hi);
+        border: 1px solid rgba(102, 204, 255, 0.24);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 12px;
+        opacity: 0;
+      }
+      .portrait .d-card {
+        padding: 16px 18px;
+        gap: 8px;
+      }
+      .d-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .d-title {
+        font-family: var(--display);
+        font-weight: 700;
+        font-size: 27px;
+        color: var(--ink);
+      }
+      .portrait .d-title { font-size: 24px; }
+      .d-tag {
+        font-family: var(--mono);
+        font-size: 16px;
+        font-weight: 700;
+        padding: 4px 10px;
+        border-radius: 8px;
+        background: rgba(102, 204, 255, 0.14);
+        color: var(--cyan);
+      }
+      .d-val {
+        font-family: var(--mono);
+        font-size: 20px;
+        line-height: 1.4;
+        color: #dbeafe;
+      }
+      .portrait .d-val {
+        font-size: 18px;
+        line-height: 1.32;
+      }
+      .d-meter {
+        height: 8px;
+        border-radius: 999px;
+        background: rgba(148, 163, 184, 0.18);
+        overflow: hidden;
+      }
+      .d-meter-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, var(--cyan), var(--gold));
+      }
+
+      /* SCENE 4: AI AGENT WORKFLOW */
+      #scene-agent {
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 24px;
+      }
+      .portrait #scene-agent {
+        justify-content: flex-start;
+        gap: 16px;
+      }
+      .agent-models {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .model-pill {
+        font-family: var(--display);
+        font-weight: 700;
+        font-size: 21px;
+        padding: 9px 18px;
+        border-radius: 999px;
+        background: rgba(167, 139, 250, 0.14);
+        border: 1px solid rgba(167, 139, 250, 0.38);
+        color: #e9d5ff;
+      }
+      .portrait .model-pill {
+        font-size: 19px;
+        padding: 7px 14px;
+      }
+      .s4-split {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 0.92fr 1.28fr;
+        gap: 26px;
+      }
+      .portrait .s4-split {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 1fr;
+        gap: 14px;
+      }
+      .s4-left {
+        padding: 26px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .portrait .s4-left { padding: 18px 20px; gap: 10px; }
+      .prompt-bubble {
+        padding: 22px 24px;
+        border-radius: 16px;
+        background: rgba(102, 204, 255, 0.12);
+        border: 1px solid rgba(102, 204, 255, 0.38);
+        font-size: 28px;
+        line-height: 1.38;
+        font-weight: 600;
+        color: #ffffff;
+      }
+      .portrait .prompt-bubble { font-size: 23px; padding: 14px 18px; }
+      .context-pill {
+        font-family: var(--mono);
+        font-size: 18px;
+        color: var(--emerald);
+        background: rgba(52, 211, 153, 0.12);
+        border: 1px solid rgba(52, 211, 153, 0.32);
+        padding: 12px 16px;
+        border-radius: 12px;
+      }
+      .s4-right {
+        padding: 26px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 16px;
+        border-color: rgba(167, 139, 250, 0.35);
+      }
+      .portrait .s4-right { padding: 18px 20px; gap: 10px; justify-content: flex-start; }
+      .ans-row {
+        padding: 18px 22px;
+        border-radius: 16px;
+        background: rgba(10, 17, 32, 0.78);
+        border-left: 5px solid var(--cyan);
+        opacity: 0;
+      }
+      .portrait .ans-row { padding: 13px 16px; }
+      .ans-row.gold { border-left-color: var(--gold); }
+      .ans-row.emerald { border-left-color: var(--emerald); }
+      .ans-label {
+        font-family: var(--mono);
+        font-size: 17px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--cyan);
+        margin-bottom: 6px;
+      }
+      .ans-row.gold .ans-label { color: var(--gold); }
+      .ans-row.emerald .ans-label { color: var(--emerald); }
+      .ans-text {
+        font-size: 24px;
+        line-height: 1.38;
+        color: var(--ink);
+        font-weight: 500;
+      }
+      .portrait .ans-text { font-size: 20px; line-height: 1.28; }
+
+      /* SCENE 5: COMPATIBILITY & ECOSYSTEM */
+      #scene-compat {
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 24px;
+      }
+      .portrait #scene-compat {
+        justify-content: center;
+        gap: 22px;
+      }
+      .compat-stack {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 24px;
+      }
+      .portrait .compat-stack {
+        flex: 0 0 auto;
+        justify-content: center;
+        gap: 18px;
+      }
+      .flavor-row {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 16px;
+      }
+      .portrait .flavor-row {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+      }
+      .flavor-pill {
+        padding: 22px 16px;
+        border-radius: 18px;
+        background: var(--panel-hi);
+        border: 1px solid rgba(229, 184, 75, 0.35);
+        text-align: center;
+        opacity: 0;
+      }
+      .portrait .flavor-pill { padding: 14px 12px; }
+      .flavor-pill.span2 { grid-column: span 1; }
+      .portrait .flavor-pill.span2 { grid-column: span 2; }
+      .flavor-name {
+        font-family: var(--display);
+        font-weight: 800;
+        font-size: 26px;
+        color: var(--gold);
+      }
+      .portrait .flavor-name { font-size: 23px; }
+      .flavor-ver {
+        margin-top: 6px;
+        font-family: var(--mono);
+        font-size: 17px;
+        color: var(--muted);
+      }
+      .arch-banner {
+        padding: 24px 30px;
+        border-radius: 20px;
+        background: linear-gradient(90deg, rgba(16, 40, 62, 0.94), rgba(18, 30, 56, 0.94));
+        border: 1px solid rgba(102, 204, 255, 0.36);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+      }
+      .portrait .arch-banner {
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 16px 20px;
+        gap: 8px;
+      }
+      .arch-title {
+        font-family: var(--display);
+        font-weight: 700;
+        font-size: 29px;
+        color: var(--ink);
+      }
+      .portrait .arch-title { font-size: 24px; }
+      .arch-sub {
+        font-family: var(--mono);
+        font-size: 19px;
+        color: var(--emerald);
+      }
+      .portrait .arch-sub { font-size: 18px; }
+      .dir-row {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+      }
+      .portrait .dir-row {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+      }
+      .dir-card {
+        padding: 22px 20px;
+        border-radius: 18px;
+        background: rgba(11, 20, 38, 0.94);
+        border: 1px solid rgba(102, 204, 255, 0.28);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        opacity: 0;
+      }
+      .portrait .dir-card { padding: 14px 16px; }
+      .dir-name {
+        font-family: var(--display);
+        font-weight: 800;
+        font-size: 26px;
+        color: var(--cyan);
+      }
+      .portrait .dir-name { font-size: 23px; }
+      .dir-role {
+        font-size: 18px;
+        color: var(--muted);
+      }
+
+      /* SCENE 6: END CARD (<= 2.5s, active continuous scale + shimmer) */
+      #end {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 22px;
+        opacity: 0;
+      }
+      .portrait #end { gap: 18px; }
+      #end-wordmark {
+        font-family: var(--display);
+        font-weight: 900;
+        font-size: 128px;
+        letter-spacing: -0.03em;
+        color: #ffffff;
+        text-shadow: 0 0 60px rgba(102, 204, 255, 0.35);
+      }
+      .portrait #end-wordmark { font-size: 96px; }
+      #end-sub {
+        font-size: 38px;
+        font-weight: 600;
+        color: var(--muted);
+      }
+      .portrait #end-sub { font-size: 30px; }
+      #end-cta {
+        position: relative;
+        overflow: hidden;
+        padding: 24px 52px;
+        border-radius: 999px;
+        background: linear-gradient(135deg, #66ccff 0%, #38bdf8 55%, #34d399 100%);
+        color: #07111f;
+        font-family: var(--mono);
+        font-weight: 800;
+        font-size: 40px;
+        box-shadow: 0 20px 60px rgba(56, 189, 248, 0.35);
+      }
+      .portrait #end-cta {
+        padding: 20px 40px;
+        font-size: 34px;
+      }
+      #end-cta-shine {
+        position: absolute;
+        top: 0;
+        left: -40%;
+        width: 36%;
+        height: 100%;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+      }
+      #end-meta {
+        font-family: var(--mono);
+        font-size: 24px;
+        color: var(--gold);
+        font-weight: 600;
+      }
+      .portrait #end-meta { font-size: 21px; }
+      #end-url {
+        font-family: var(--mono);
+        font-size: 22px;
+        color: var(--cyan);
+      }
+      .portrait #end-url { font-size: 20px; }
+    </style>
+  </head>
+  <body>
+    <div id="root" class="landscape" data-composition-id="main" data-start="0" data-duration="41" data-width="1920" data-height="1080">
+      <div id="bg" class="clip" data-scene="*" data-start="0" data-duration="41" data-track-index="0"></div>
+      <div id="grid-wrap" data-layout-allow-overflow></div>
+      <div id="glow-orb-a" data-layout-allow-overflow></div>
+      <div id="glow-orb-b" data-layout-allow-overflow></div>
+      <div id="scan-beam" data-layout-allow-overflow></div>
+
+      <!-- Portrait-only non-text peripheral motion frames (outside red/orange safe bounds, keeps top/bottom quarters lively) -->
+      <div id="edge-top" class="ambient-edge" data-layout-allow-overflow>
+        <div class="edge-orb-dot"></div>
+        <div class="edge-bar" id="top-bar-a" style="width: 38%;"></div>
+        <div class="edge-bar" id="top-bar-b" style="width: 24%;"></div>
+        <div class="edge-orb-dot" style="background: rgba(229,184,75,0.75);"></div>
+      </div>
+      <div id="edge-bottom" class="ambient-edge" data-layout-allow-overflow>
+        <div class="edge-wave-row">
+          <div class="edge-bar" id="bot-bar-1" style="width: 62%;"></div>
+          <div class="edge-bar" id="bot-bar-2" style="width: 28%;"></div>
+        </div>
+        <div class="edge-wave-row">
+          <div class="edge-bar" id="bot-bar-3" style="width: 44%;"></div>
+          <div class="edge-bar" id="bot-bar-4" style="width: 48%;"></div>
+        </div>
+        <div class="edge-wave-row">
+          <div class="edge-bar" id="bot-bar-5" style="width: 72%;"></div>
+          <div class="edge-bar" id="bot-bar-6" style="width: 20%;"></div>
+        </div>
+        <div class="edge-wave-row">
+          <div class="edge-bar" id="bot-bar-7" style="width: 36%;"></div>
+          <div class="edge-bar" id="bot-bar-8" style="width: 54%;"></div>
+        </div>
+      </div>
+
+      <div class="stage">
+        <!-- SCENE 1: HOOK -->
+        <section id="scene-hook" class="scene">
+          <div id="s1-copy">
+            <div class="eyebrow"><span class="eyebrow-dot"></span><span>WOWSTATE · LIVE ADDON + CLI</span></div>
+            <h2>Stop taking <em>screenshots</em> just to ask AI.</h2>
+            <p class="sub">One slash command captures your entire WoW character cleanly to disk.</p>
+          </div>
+          <div id="s1-chat" class="card">
+            <div class="wow-head">
+              <span class="wow-tab">General · Chat Frame</span>
+              <span class="wow-badge">Addon Active · v1.1.2</span>
+            </div>
+            <div class="wow-body">
+              <div class="chat-old">[09:41] Looted: [Bolt of Linen Cloth] x2.</div>
+              <div class="chat-input-box">
+                <span class="chat-prompt-tag">Say:</span>
+                <div class="chat-cmd-wrap" id="s1-cmd-wrap">
+                  <span class="chat-cmd-text">/wowstate</span>
+                </div>
+              </div>
+              <div id="s1-confirm">
+                <div class="confirm-line"><span class="confirm-brand">WoWState</span> <span class="confirm-ok">✓ Captured 19/19 sections (0 errors)</span></div>
+                <div class="confirm-line" style="color: #9eb3cc;">Saved → WTF/Account/.../SavedVariables/WoWState.lua</div>
+                <div class="progress-track"><div class="progress-fill" id="s1-progress"></div></div>
+                <div class="s1-pills">
+                  <span class="mini-pill">Lyra - Azeroth</span>
+                  <span class="mini-pill">Frost Mage · Lvl 13</span>
+                  <span class="mini-pill">Combat-Safe</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCENE 2: CLI & TOKEN COMPRESSION -->
+        <section id="scene-cli" class="scene">
+          <div id="s2-top">
+            <div>
+              <div class="eyebrow"><span class="eyebrow-dot"></span><span>ZERO-INSTALL PYTHON CLI</span></div>
+              <h2>Raw Lua → <em>Compact JSON</em>.</h2>
+            </div>
+            <div class="metric-box" id="s2-metric">
+              <div class="metric-row">
+                <span class="metric-big">89% Smaller</span>
+                <span class="metric-sub">34.9 KB Lua → 3.7 KB JSON</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" id="s2-bar"></div></div>
+            </div>
+          </div>
+          <div id="s2-terminal" class="card">
+            <div class="win-bar">
+              <div class="win-dots">
+                <span class="win-dot" style="background:#ef4444;"></span>
+                <span class="win-dot" style="background:#f59e0b;"></span>
+                <span class="win-dot" style="background:#10b981;"></span>
+              </div>
+              <span class="win-title">zsh · auto-discovers SavedVariables</span>
+              <span class="mini-pill" style="padding:4px 12px;font-size:15px;">PyPI · stdlib only</span>
+            </div>
+            <div class="term-body">
+              <div class="term-cmd">
+                <span class="term-dollar">$</span>
+                <div class="chat-cmd-wrap" id="s2-cmd-wrap">
+                  <span>uvx wow-state --only character,stats,equipment</span>
+                </div>
+              </div>
+              <div class="json-grid">
+                <div class="json-col" id="s2-json-a">
+                  <div><span class="jm">"character": {</span></div>
+                  <div>&nbsp;&nbsp;<span class="jk">"name"</span>: <span class="js">"Lyra"</span>, <span class="jk">"realm"</span>: <span class="js">"Azeroth"</span>,</div>
+                  <div>&nbsp;&nbsp;<span class="jk">"class"</span>: <span class="js">"Mage"</span>, <span class="jk">"spec"</span>: <span class="js">"Frost"</span>,</div>
+                  <div>&nbsp;&nbsp;<span class="jk">"level"</span>: <span class="jn">13</span>, <span class="jk">"gold"</span>: <span class="js">"0g 88s 34c"</span>,</div>
+                  <div>&nbsp;&nbsp;<span class="jk">"zone"</span>: <span class="js">"Elwynn Forest / Goldshire"</span></div>
+                  <div><span class="jm">}</span></div>
+                </div>
+                <div class="json-col" id="s2-json-b">
+                  <div><span class="jm">"stats": {</span> <span class="jk">"iLvl"</span>: <span class="jn">612.5</span>, <span class="jk">"crit"</span>: <span class="jn">4.70</span> <span class="jm">},</span></div>
+                  <div><span class="jm">"equipment": [</span></div>
+                  <div>&nbsp;&nbsp;{ <span class="jk">"slot"</span>: <span class="js">"OffHand"</span>, <span class="jk">"name"</span>: <span class="js">"Beaded Orb"</span>, <span class="jk">"iLvl"</span>: <span class="jn">25</span> },</div>
+                  <div>&nbsp;&nbsp;{ <span class="jk">"slot"</span>: <span class="js">"Chest"</span>, <span class="jk">"name"</span>: <span class="js">"Patchwork Armor"</span>, <span class="jk">"iLvl"</span>: <span class="jn">18</span> }</div>
+                  <div><span class="jm">]</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCENE 3: 19 SNAPSHOT SECTIONS -->
+        <section id="scene-data" class="scene">
+          <div id="s3-header">
+            <div>
+              <div class="eyebrow"><span class="eyebrow-dot"></span><span>COMPLETE CHARACTER TELEMETRY</span></div>
+              <h2><em>19 Sections.</em> Zero Guesswork.</h2>
+            </div>
+            <div class="mini-pill" style="font-size:19px;padding:10px 18px;">Isolated xpcall Collectors</div>
+          </div>
+          <div class="s3-grid">
+            <div class="d-card" id="dc-1">
+              <div class="d-top"><span class="d-title">Stats &amp; Ratings</span><span class="d-tag">stats</span></div>
+              <div class="d-val">HP 252 · Spell Crit 4.7% · Haste 7.25% · Mastery 18.4%</div>
+              <div class="d-meter"><div class="d-meter-fill" id="dm-1" style="width:92%;"></div></div>
+            </div>
+            <div class="d-card" id="dc-2">
+              <div class="d-top"><span class="d-title">Equipped Gear</span><span class="d-tag">equipment</span></div>
+              <div class="d-val">11/20 slots · Beaded Orb iLvl 25 · Ancient Heirloom</div>
+              <div class="d-meter"><div class="d-meter-fill" id="dm-2" style="width:84%;"></div></div>
+            </div>
+            <div class="d-card" id="dc-3">
+              <div class="d-top"><span class="d-title">Bags &amp; Banks</span><span class="d-tag">inventory</span></div>
+              <div class="d-val">Bolt of Linen Cloth x2 · Character, Reagent &amp; Warband Bank</div>
+              <div class="d-meter"><div class="d-meter-fill" id="dm-3" style="width:78%;"></div></div>
+            </div>
+            <div class="d-card" id="dc-4">
+              <div class="d-top"><span class="d-title">Talents &amp; Bars</span><span class="d-tag">talents</span></div>
+              <div class="d-val">Loadout: Raid Frost · Spellbook ranks · Slots 1–180</div>
+              <div class="d-meter"><div class="d-meter-fill" id="dm-4" style="width:88%;"></div></div>
+            </div>
+            <div class="d-card" id="dc-5">
+              <div class="d-top"><span class="d-title">Skills &amp; Recipes</span><span class="d-tag">recipes</span></div>
+              <div class="d-val">Tailoring 26/75 · Enchanting 23/75 · Learned recipes cached</div>
+              <div class="d-meter"><div class="d-meter-fill" id="dm-5" style="width:74%;"></div></div>
+            </div>
+            <div class="d-card" id="dc-6">
+              <div class="d-top"><span class="d-title">Quests &amp; Endgame</span><span class="d-tag">quests</span></div>
+              <div class="d-val">Kobold Camp Cleanup · 1,234 HKs · M+ 2,450 · Great Vault</div>
+              <div class="d-meter"><div class="d-meter-fill" id="dm-6" style="width:95%;"></div></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCENE 4: AI AGENT WORKFLOW -->
+        <section id="scene-agent" class="scene">
+          <div style="display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:14px;">
+            <div>
+              <div class="eyebrow"><span class="eyebrow-dot"></span><span>AI-READY INTERPRETATION</span></div>
+              <h2>Ask Any Model. <span class="gold">Real Advice.</span></h2>
+            </div>
+            <div class="agent-models">
+              <span class="model-pill">Claude</span>
+              <span class="model-pill">ChatGPT</span>
+              <span class="model-pill">Codex</span>
+              <span class="model-pill">Gemini</span>
+            </div>
+          </div>
+          <div class="s4-split">
+            <div class="card s4-left">
+              <div>
+                <div class="eyebrow" style="margin-bottom:8px;">USER PROMPT</div>
+                <div class="prompt-bubble" id="s4-prompt">“What should Lyra craft or upgrade next based on her live JSON?”</div>
+              </div>
+              <div class="context-pill">✓ Attached: uvx wow-state (3.7 KB · Lyra - Azeroth)</div>
+            </div>
+            <div class="card s4-right">
+              <div class="ans-row emerald" id="ans-1">
+                <div class="ans-label">CRAFTING READY</div>
+                <div class="ans-text">Use <strong>2× Bolt of Linen Cloth</strong> to skill <strong>Tailoring (26/75)</strong> immediately.</div>
+              </div>
+              <div class="ans-row" id="ans-2">
+                <div class="ans-label">GEAR UPGRADE</div>
+                <div class="ans-text">Chest &amp; Boots sit at <strong>iLvl 18</strong> behind your <strong>Beaded Orb (iLvl 25)</strong>.</div>
+              </div>
+              <div class="ans-row gold" id="ans-3">
+                <div class="ans-label">NEARBY ROUTE · GOLDSHIRE</div>
+                <div class="ans-text">Complete <strong>Kobold Camp Cleanup</strong> in Elwynn Forest before leaving hub.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCENE 5: COMPATIBILITY & DIRECTORIES -->
+        <section id="scene-compat" class="scene">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-dot"></span><span>MULTI-FLAVOR ENGINE</span></div>
+            <h2>Retail to <em>Classic Era</em>.</h2>
+          </div>
+          <div class="compat-stack">
+            <div class="flavor-row">
+              <div class="flavor-pill" id="fp-1"><div class="flavor-name">Retail</div><div class="flavor-ver">12.x Mainline</div></div>
+              <div class="flavor-pill" id="fp-2"><div class="flavor-name">Mists Classic</div><div class="flavor-ver">5.5.x</div></div>
+              <div class="flavor-pill" id="fp-3"><div class="flavor-name">Cataclysm</div><div class="flavor-ver">4.4.x</div></div>
+              <div class="flavor-pill" id="fp-4"><div class="flavor-name">TBC Classic</div><div class="flavor-ver">2.5.x</div></div>
+              <div class="flavor-pill span2" id="fp-5"><div class="flavor-name">Classic Era</div><div class="flavor-ver">1.15.x &amp; 16001</div></div>
+            </div>
+            <div class="arch-banner" id="s5-arch">
+              <div class="arch-title">Self-Healing Addon + Zero-Dependency Python CLI</div>
+              <div class="arch-sub">xpcall guards · combat deferral · keep-last-good</div>
+            </div>
+            <div class="dir-row">
+              <div class="dir-card" id="dir-1"><span class="dir-name">CurseForge</span><span class="dir-role">Addon Directory</span></div>
+              <div class="dir-card" id="dir-2"><span class="dir-name">Wago Addons</span><span class="dir-role">Addon Directory</span></div>
+              <div class="dir-card" id="dir-3"><span class="dir-name">WoWInterface</span><span class="dir-role">Addon Directory</span></div>
+              <div class="dir-card" id="dir-4"><span class="dir-name">PyPI</span><span class="dir-role">uvx wow-state</span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCENE 6: END CARD (<= 2.5s, continuous motion) -->
+        <section id="end">
+          <div id="end-wordmark">WoWState</div>
+          <div id="end-sub">Live World of Warcraft data for any AI agent.</div>
+          <div id="end-cta">
+            <div id="end-cta-shine" data-layout-allow-overflow></div>
+            <span>uvx wow-state</span>
+          </div>
+          <div id="end-meta">CurseForge · Wago Addons · WoWInterface · PyPI</div>
+          <div id="end-url">github.com/briansunter/wow-state</div>
+        </section>
+      </div>
+
+      <!-- AUDIO:START (generated from film.json by tools/build.ts) -->
+      <audio id="music" src="assets/audio/music-bed.wav" data-start="0" data-duration="41" data-track-index="10" data-volume="0.55"></audio>
+      <audio id="vo-hook" src="assets/audio/vo-1-hook.wav" data-start="0.15" data-duration="4.455" data-track-index="11" data-volume="1"></audio>
+      <audio id="vo-cli" src="assets/audio/vo-2-cli.wav" data-start="5.3" data-duration="6.513" data-track-index="11" data-volume="1"></audio>
+      <audio id="vo-data" src="assets/audio/vo-3-data.wav" data-start="12.5" data-duration="8.67" data-track-index="11" data-volume="1"></audio>
+      <audio id="vo-agent" src="assets/audio/vo-4-agent.wav" data-start="21.8" data-duration="6.797" data-track-index="11" data-volume="1"></audio>
+      <audio id="vo-compat" src="assets/audio/vo-5-compat.wav" data-start="29.2" data-duration="8.983" data-track-index="11" data-volume="1"></audio>
+      <audio id="vo-end" src="assets/audio/vo-6-end.wav" data-start="38.4" data-duration="2.305" data-track-index="11" data-volume="1"></audio>
+      <audio id="sfx-enter" src="assets/audio/sfx-enter.wav" data-start="1.45" data-duration="0.335" data-track-index="12" data-volume="0.55"></audio>
+      <audio id="sfx-reveal" src="assets/audio/sfx-reveal.wav" data-start="6.9" data-duration="0.45" data-track-index="12" data-volume="0.5"></audio>
+      <audio id="sfx-answer" src="assets/audio/sfx-answer.wav" data-start="23.2" data-duration="0.385" data-track-index="12" data-volume="0.5"></audio>
+      <!-- AUDIO:END -->
+    </div>
+
+    <script>
+      const F = window.FILM;
+      const S = F.scenes;
+      const tl = gsap.timeline({ paused: true });
+
+      // 1. Continuous living background motion across entire film (zero frozen frames, lively portrait bands)
+      tl.fromTo("#grid-wrap", { x: 0, y: 0 }, { x: 288, y: 288, duration: F.duration, ease: "none" }, 0);
+      tl.fromTo("#glow-orb-a", { x: 0, y: 0, scale: 1 }, { x: 320, y: 220, scale: 1.24, duration: F.duration, ease: "none" }, 0);
+      tl.fromTo("#glow-orb-b", { x: 0, y: 0, scale: 1 }, { x: -300, y: -200, scale: 1.22, duration: F.duration, ease: "none" }, 0);
+      for (let k = 0; k < 10; k++) {
+        const span = F.duration / 10;
+        tl.fromTo("#scan-beam", { y: -220 }, { y: 1920, duration: span, ease: "none", immediateRender: k === 0 }, k * span);
+      }
+
+      // Decorative portrait peripheral bars oscillate visibly across the entire film
+      tl.fromTo("#top-bar-a", { scaleX: 0.65, transformOrigin: "left center" }, { scaleX: 1.22, duration: F.duration, ease: "none" }, 0);
+      tl.fromTo("#top-bar-b", { scaleX: 1.25, transformOrigin: "right center" }, { scaleX: 0.58, duration: F.duration, ease: "none" }, 0);
+      for (const [idx, id] of ["bot-bar-1", "bot-bar-2", "bot-bar-3", "bot-bar-4", "bot-bar-5", "bot-bar-6", "bot-bar-7", "bot-bar-8"].entries()) {
+        const dir = idx % 2 === 0 ? 1 : -1;
+        tl.fromTo(`#${id}`, { scaleX: dir > 0 ? 0.55 : 1.25, transformOrigin: dir > 0 ? "left center" : "right center" }, { scaleX: dir > 0 ? 1.25 : 0.55, duration: F.duration, ease: "none" }, 0);
+      }
+
+      // Helper for scene fade-in and fade-out (scenes 2..5)
+      function revealScene(id, enterDur = 0.4, exitDur = 0.32) {
+        const t = S[id];
+        const sel = `#scene-${id}`;
+        tl.fromTo(sel, { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: enterDur, ease: "power3.out" }, t.start);
+        tl.to(sel, { opacity: 0, y: -20, duration: exitDur, ease: "power2.in" }, t.end - exitDur);
+      }
+
+      // SCENE 1: HOOK (starts visible at frame 0, already typing & glowing!)
+      tl.fromTo("#s1-chat", { scale: 0.96, y: 16 }, { scale: 1.025, y: -14, duration: S.hook.duration, ease: "none" }, 0);
+      tl.fromTo("#s1-cmd-wrap", { clipPath: "inset(0 78% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 1.15, ease: "steps(9)" }, 0.05);
+      tl.fromTo("#s1-confirm", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 1.4);
+      tl.fromTo("#s1-progress", { scaleX: 0.08, transformOrigin: "left center" }, { scaleX: 1, duration: S.hook.duration - 1.6, ease: "power2.out" }, 1.45);
+      tl.to("#scene-hook", { opacity: 0, y: -20, duration: 0.32, ease: "power2.in" }, S.hook.end - 0.32);
+
+      // SCENE 2: CLI & COMPRESSION
+      revealScene("cli");
+      tl.fromTo("#s2-cmd-wrap", { clipPath: "inset(0 92% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 1.35, ease: "power1.inOut" }, S.cli.start + 0.25);
+      tl.fromTo("#s2-bar", { scaleX: 0.05, transformOrigin: "left center" }, { scaleX: 0.89, duration: S.cli.duration - 1.8, ease: "power2.out" }, S.cli.start + 1.5);
+      tl.fromTo("#s2-json-a", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, S.cli.start + 1.75);
+      tl.fromTo("#s2-json-b", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, S.cli.start + 2.15);
+      tl.fromTo("#s2-terminal", { scale: 0.985, y: 10 }, { scale: 1.022, y: -12, duration: S.cli.duration, ease: "none" }, S.cli.start);
+
+      // SCENE 3: 19 TELEMETRY SECTIONS (continuous drift + staggered bars extending cleanly through hold)
+      revealScene("data");
+      tl.fromTo(".s3-grid", { scale: 0.985, y: 12 }, { scale: 1.02, y: -12, duration: S.data.duration, ease: "none" }, S.data.start);
+      const cards = ["dc-1", "dc-2", "dc-3", "dc-4", "dc-5", "dc-6"];
+      const meters = ["dm-1", "dm-2", "dm-3", "dm-4", "dm-5", "dm-6"];
+      cards.forEach((cid, i) => {
+        const at = S.data.start + 0.35 + i * 0.95;
+        const meterDur = Math.max(1.2, S.data.end - at - 0.35);
+        tl.fromTo(`#${cid}`, { opacity: 0, scale: 0.93, y: 18 }, { opacity: 1, scale: 1, y: 0, duration: 0.42, ease: "power3.out" }, at);
+        tl.fromTo(`#${meters[i]}`, { scaleX: 0.12, transformOrigin: "left center" }, { scaleX: 1, duration: meterDur, ease: "power1.out" }, at + 0.12);
+      });
+
+      // SCENE 4: AI AGENT WORKFLOW (continuous camera drift through reading hold)
+      revealScene("agent");
+      tl.fromTo(".s4-split", { scale: 0.985, y: 12 }, { scale: 1.022, y: -12, duration: S.agent.duration, ease: "none" }, S.agent.start);
+      tl.fromTo("#s4-prompt", { clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0% 0)", duration: 0.75, ease: "power2.out" }, S.agent.start + 0.25);
+      tl.fromTo("#ans-1", { opacity: 0, x: 28 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, S.agent.start + 1.5);
+      tl.fromTo("#ans-2", { opacity: 0, x: 28 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, S.agent.start + 2.75);
+      tl.fromTo("#ans-3", { opacity: 0, x: 28 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, S.agent.start + 4.1);
+
+      // SCENE 5: COMPATIBILITY & DIRECTORIES (continuous drift + timed staggered cadence to end)
+      revealScene("compat");
+      tl.fromTo(".compat-stack", { scale: 0.985, y: 14 }, { scale: 1.022, y: -14, duration: S.compat.duration, ease: "none" }, S.compat.start);
+      ["fp-1", "fp-2", "fp-3", "fp-4", "fp-5"].forEach((pid, i) => {
+        tl.fromTo(`#${pid}`, { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" }, S.compat.start + 0.3 + i * 0.42);
+      });
+      tl.fromTo("#s5-arch", { scale: 0.96, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.55, ease: "power2.out" }, S.compat.start + 2.8);
+      ["dir-1", "dir-2", "dir-3", "dir-4"].forEach((did, i) => {
+        tl.fromTo(`#${did}`, { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.42, ease: "power3.out" }, S.compat.start + 4.7 + i * 0.65);
+      });
+
+      // SCENE 6: END CARD (2.4s <= 2.5s limit, continuous motion)
+      tl.fromTo("#end", { opacity: 0, scale: 0.94 }, { opacity: 1, scale: 1, duration: 0.42, ease: "power3.out" }, S.end.start);
+      tl.to("#end", { scale: 1.035, duration: S.end.duration - 0.42, ease: "none", immediateRender: false }, S.end.start + 0.42);
+      tl.fromTo("#end-cta-shine", { xPercent: 0 }, { xPercent: 480, duration: S.end.duration - 0.3, ease: "power1.inOut" }, S.end.start + 0.2);
+
+      tl.set({}, {}, F.duration);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

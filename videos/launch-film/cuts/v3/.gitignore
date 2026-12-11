@@ -1,0 +1,17 @@
+# Media is kept out of git (in Google Drive after `bun run media`).
+/assets
+/renders
+/stills
+cuts/*/assets
+cuts/*/renders
+cuts/*/stills
+cuts/*/tools
+cuts/*/vendor
+cuts/*/placeholder
+
+# Made by tools/
+node_modules/
+build/
+timing.js
+/vendor
+/placeholder

@@ -1,0 +1,190 @@
+{
+	"captures": [],
+	"audio": [
+		{
+			"id": "vo-hook",
+			"path": "assets/audio/vo-1-hook.wav",
+			"raw": "assets/audio/vo-1-hook-raw.wav",
+			"provider": "gemini-api",
+			"model": "gemini-3.8-flash-tts",
+			"voice": "achird",
+			"duration_s": 4.45525,
+			"format": "48kHz stereo WAV (-15 LUFS)",
+			"status": "selected"
+		},
+		{
+			"id": "vo-cli",
+			"path": "assets/audio/vo-2-cli.wav",
+			"raw": "assets/audio/vo-2-cli-raw.wav",
+			"provider": "gemini-api",
+			"model": "gemini-3.8-flash-tts",
+			"voice": "achird",
+			"duration_s": 6.512875,
+			"format": "48kHz stereo WAV (-15 LUFS)",
+			"status": "selected"
+		},
+		{
+			"id": "vo-data",
+			"path": "assets/audio/vo-3-data.wav",
+			"raw": "assets/audio/vo-3-data-raw.wav",
+			"provider": "gemini-api",
+			"model": "gemini-3.8-flash-tts",
+			"voice": "achird",
+			"duration_s": 8.669917,
+			"format": "48kHz stereo WAV (-15 LUFS)",
+			"status": "selected"
+		},
+		{
+			"id": "vo-agent",
+			"path": "assets/audio/vo-4-agent.wav",
+			"raw": "assets/audio/vo-4-agent-raw.wav",
+			"provider": "gemini-api",
+			"model": "gemini-3.8-flash-tts",
+			"voice": "achird",
+			"duration_s": 6.797458,
+			"format": "48kHz stereo WAV (-15 LUFS)",
+			"status": "selected"
+		},
+		{
+			"id": "vo-compat",
+			"path": "assets/audio/vo-5-compat.wav",
+			"raw": "assets/audio/vo-5-compat-raw.wav",
+			"provider": "gemini-api",
+			"model": "gemini-3.8-flash-tts",
+			"voice": "achird",
+			"duration_s": 8.983,
+			"format": "48kHz stereo WAV (-15 LUFS)",
+			"status": "selected"
+		},
+		{
+			"id": "vo-end",
+			"path": "assets/audio/vo-6-end.wav",
+			"raw": "assets/audio/vo-6-end-raw.wav",
+			"provider": "gemini-api",
+			"model": "gemini-3.8-flash-tts",
+			"voice": "achird",
+			"duration_s": 2.304875,
+			"format": "48kHz stereo WAV (-15 LUFS)",
+			"status": "selected"
+		},
+		{
+			"id": "music",
+			"path": "assets/audio/music-bed.wav",
+			"raw": "assets/audio/music-raw.wav",
+			"provider": "replicate",
+			"model": "minimax/music-2.6",
+			"prediction_id": "5tb6kyhzxsrmt0d294zrtkjqbr",
+			"web_url": "https://replicate.com/p/5tb6kyhzxsrmt0d294zrtkjqbr",
+			"cost_usd": 0.15,
+			"duration_s": 41.0,
+			"format": "48kHz stereo WAV (-24 LUFS / -3.9 dBTP mastered)",
+			"status": "selected"
+		},
+		{
+			"id": "vo-hook-v2",
+			"path": "assets/audio/vo-1-hook-v2.wav",
+			"raw": "assets/audio/vo-1-hook-v2-raw.wav",
+			"provider": "gemini-api",
+			"model": "gemini-3.8-flash-tts",
+			"voice": "achird",
+			"duration_s": 3.4965,
+			"format": "48kHz stereo WAV (-15 LUFS)",
+			"status": "selected"
+		},
+		{
+			"id": "vo-end-v2",
+			"path": "assets/audio/vo-6-end-v2.wav",
+			"raw": "assets/audio/vo-6-end-v2b-raw.wav",
+			"provider": "gemini-api",
+			"model": "gemini-3.8-flash-tts",
+			"voice": "achird",
+			"duration_s": 3.025125,
+			"format": "48kHz stereo WAV (-15 LUFS)",
+			"status": "selected"
+		},
+		{
+			"id": "music-v2",
+			"path": "assets/audio/music-bed-v2.wav",
+			"raw": "assets/audio/music-raw.wav",
+			"provider": "replicate",
+			"model": "minimax/music-2.6",
+			"prediction_id": "5tb6kyhzxsrmt0d294zrtkjqbr",
+			"cost_usd": 0.0,
+			"duration_s": 40.9,
+			"format": "48kHz stereo WAV (-24 LUFS mastered trim from existing raw)",
+			"status": "selected"
+		},
+		{
+			"id": "sfx-enter",
+			"path": "assets/audio/sfx-enter.wav",
+			"provider": "ffmpeg-lavfi",
+			"duration_s": 0.28,
+			"format": "48kHz stereo WAV (-12 dBFS peak)",
+			"status": "selected"
+		},
+		{
+			"id": "sfx-reveal",
+			"path": "assets/audio/sfx-reveal.wav",
+			"provider": "ffmpeg-lavfi",
+			"duration_s": 0.35,
+			"format": "48kHz stereo WAV (-12 dBFS peak)",
+			"status": "selected"
+		},
+		{
+			"id": "sfx-answer",
+			"path": "assets/audio/sfx-answer.wav",
+			"provider": "ffmpeg-lavfi",
+			"duration_s": 0.32,
+			"format": "48kHz stereo WAV (-12 dBFS peak)",
+			"status": "selected"
+		}
+	],
+	"generated": [],
+	"covers": [
+		{
+			"video": "renders/wowstate-launch-landscape-take2.mp4",
+			"cut": "main",
+			"take": 2,
+			"destination": "youtube / landscape",
+			"path": "renders/wowstate-launch-landscape-take2.cover-youtube.png",
+			"dimensions": "1920x1080",
+			"source_assets": ["assets/brand/covers.html", "assets/fonts/SFNS*.ttf"],
+			"rights": "original project UI composition + local macOS SF font symlinks",
+			"pixel_review": "passed (full size 1920x1080 and 200px thumbnail verified)"
+		},
+		{
+			"video": "renders/wowstate-launch-portrait-take2.mp4",
+			"cut": "main",
+			"take": 2,
+			"destination": "social / 9:16 + 4:5 + 1:1 grid",
+			"path": "renders/wowstate-launch-portrait-take2.cover-social.png",
+			"dimensions": "1080x1920",
+			"source_assets": ["assets/brand/covers.html", "assets/fonts/SFNS*.ttf"],
+			"rights": "original project UI composition + local macOS SF font symlinks",
+			"pixel_review": "passed (full size 1080x1920, 200px thumbnail, and 1:1/4:5 center crops verified)"
+		},
+		{
+			"video": "renders/wowstate-launch-v2-landscape.mp4",
+			"cut": "v2",
+			"take": 1,
+			"destination": "youtube / github",
+			"path": "renders/wowstate-launch-v2-landscape.cover-youtube.png",
+			"dimensions": "1920x1080",
+			"source_assets": ["assets/brand/covers-v2.html", "assets/fonts/SFNS*.ttf"],
+			"rights": "original project UI composition + local macOS SF font symlinks",
+			"pixel_review": "passed (1920x1080 full size verified)"
+		},
+		{
+			"video": "renders/wowstate-launch-v2-portrait.mp4",
+			"cut": "v2",
+			"take": 1,
+			"destination": "social / 9:16 + 4:5 + 1:1 grid",
+			"path": "renders/wowstate-launch-v2-portrait.cover-social.png",
+			"dimensions": "1080x1920",
+			"source_assets": ["assets/brand/covers-v2.html", "assets/fonts/SFNS*.ttf"],
+			"rights": "original project UI composition + local macOS SF font symlinks",
+			"pixel_review": "passed (1080x1920 full size verified)"
+		}
+	],
+	"spend_usd": 0.15
+}
